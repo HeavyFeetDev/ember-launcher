@@ -1,0 +1,448 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Ember
+{
+    /// One thing the launcher can start: a larp runner folder (bin\larp*.exe beside it) or any program.
+    public class Profile
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString("N");
+        public string Name { get; set; } = "New profile";
+        public string Kind { get; set; } = "larp";       // larp | custom
+        public string RunnerDir { get; set; } = "";       // larp: the folder that holds bin\ and options.ini
+        public string Exe { get; set; } = "";             // larp: which build in bin\; custom: the program
+        public string Console { get; set; } = "x";        // x | s
+        public bool Intro { get; set; }
+        public string ExtraEnv { get; set; } = "";        // KEY=VALUE lines, applied last
+        public string ExtraArgs { get; set; } = "";
+        public string WorkDir { get; set; } = "";         // custom only
+        public string Accent { get; set; } = "#FF2E63";
+        public string ForkId { get; set; }                // the GitHub repo of an installed version
+        public string Tag { get; set; }
+
+        public string Subtitle =>
+            Kind == "larp"
+                ? $"larp · Series {Console.ToUpperInvariant()} · {System.IO.Path.GetFileName(Exe)}"
+                : $"program · {System.IO.Path.GetFileName(Exe)}";
+    }
+
+    public class AppConfig
+    {
+        public List<Profile> Profiles { get; set; } = new List<Profile>();
+        public string SelectedId { get; set; }
+        public string GameDir { get; set; } = "";
+        public Dictionary<string, bool> ForkAuto { get; set; } = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        public int Schema { get; set; }
+        public bool DiscordEnabled { get; set; } = true;
+        public string DiscordAppId { get; set; } = "";
+
+        public bool AutoFor(string repo) => repo != null && (!ForkAuto.TryGetValue(repo, out var on) || on);
+
+        /// One profile per installed version (made or dropped as installs come and go); program profiles stay.
+        public void SyncInstalls()
+        {
+            if (Schema < 2)
+            {
+                // Ember 2 only runs what it installed itself: the old runner profiles go (their files stay).
+                Profiles.RemoveAll(p => p.Kind == "larp" && !p.RunnerDir.StartsWith(Store.Root, StringComparison.OrdinalIgnoreCase));
+                Schema = 2;
+            }
+            var installs = Store.Installed();
+            Profiles.RemoveAll(p => (p.Kind == "larp" || p.Kind == "exe") && !installs.Any(r => string.Equals(r.Dir, p.RunnerDir, StringComparison.OrdinalIgnoreCase)));
+            string[] accents = { "#FF2E63", "#FF8A2B", "#B84DFF", "#2EC5FF", "#3DDC97", "#FFD23F" };
+            foreach (var r in installs)
+            {
+                var p = Profiles.FirstOrDefault(x => string.Equals(x.RunnerDir, r.Dir, StringComparison.OrdinalIgnoreCase));
+                if (p != null) continue;
+                var forkIndex = installs.Select(x => x.Repo.ToLowerInvariant()).Distinct().ToList().IndexOf(r.Repo.ToLowerInvariant());
+                Profiles.Add(new Profile
+                {
+                    Kind = r.Kind, ForkId = r.Repo, Tag = r.Tag, RunnerDir = r.Dir, Exe = r.ExePath, Name = r.Tag,
+                    ExtraArgs = r.Kind == "exe" ? r.LaunchArgs : "",
+                    Accent = accents[Math.Max(0, forkIndex) % accents.Length],
+                });
+            }
+        }
+
+        static string FilePath => System.IO.Path.Combine(AppContext.BaseDirectory, "scarlet.json");
+        static readonly JsonSerializerOptions Json = new JsonSerializerOptions { WriteIndented = true };
+
+        public static AppConfig Load()
+        {
+            try
+            {
+                if (File.Exists(FilePath))
+                    return JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(FilePath)) ?? new AppConfig();
+            }
+            catch { }
+            return new AppConfig();
+        }
+
+        public void Save()
+        {
+            var tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            File.Move(tmp, FilePath, true);
+        }
+    }
+
+    public class IniEntry
+    {
+        public string Key, Value, Section, Title, Description;
+        public List<string> Values = new List<string>();
+        public bool FreeForm => Values.Count == 0;
+    }
+
+    /// An ini file edited in place: comments, order and line endings stay as they are.
+    public class IniDoc
+    {
+        public string FilePath { get; private set; }
+        List<string> lines = new List<string>();
+        string nl = "\r\n";
+        public List<IniEntry> Entries { get; } = new List<IniEntry>();
+
+        static readonly Regex KeyLine = new Regex(@"^\s*([A-Za-z0-9_\.]+)\s*=\s*(.*?)\s*$");
+        static readonly Regex ValuesRx = new Regex(@"Values:\s*(.*?)\.(\s|$)");
+
+        public static IniDoc Load(string path)
+        {
+            var d = new IniDoc { FilePath = path };
+            if (!File.Exists(path)) return d;
+            var text = File.ReadAllText(path);
+            d.nl = text.Contains("\r\n") ? "\r\n" : "\n";
+            d.lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None).ToList();
+            if (d.lines.Count > 0 && d.lines[^1] == "") d.lines.RemoveAt(d.lines.Count - 1);
+            d.Parse();
+            return d;
+        }
+
+        void Parse()
+        {
+            Entries.Clear();
+            string section = "";
+            var comments = new List<string>();
+            foreach (var raw in lines)
+            {
+                var t = raw.Trim();
+                if (t.Length == 0) { comments.Clear(); continue; }
+                if (t.StartsWith("[") && t.EndsWith("]")) { section = t.Trim('[', ']'); comments.Clear(); continue; }
+                if (t.StartsWith(";") || t.StartsWith("#")) { comments.Add(t.TrimStart(';', '#').Trim()); continue; }
+                var m = KeyLine.Match(raw);
+                if (!m.Success) { comments.Clear(); continue; }
+                var e = new IniEntry { Key = m.Groups[1].Value, Value = StripComment(m.Groups[2].Value), Section = section };
+                var desc = comments.Where(c => !c.StartsWith("Values:")).ToList();
+                var values = comments.FirstOrDefault(c => c.StartsWith("Values:"));
+                if (values != null)
+                {
+                    var vm = ValuesRx.Match(values + " ");
+                    if (vm.Success)
+                    {
+                        var list = vm.Groups[1].Value.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+                        if (list.All(s => s.Length <= 24)) e.Values = list;
+                    }
+                }
+                var first = desc.FirstOrDefault() ?? "";
+                var dot = first.IndexOf(". ", StringComparison.Ordinal);
+                if (dot > 0 && dot < 48) { e.Title = first.Substring(0, dot); e.Description = first.Substring(dot + 2) + (desc.Count > 1 ? " " + string.Join(" ", desc.Skip(1)) : ""); }
+                else { e.Title = Pretty(e.Key); e.Description = string.Join(" ", desc); }
+                Entries.Add(e);
+                comments.Clear();
+            }
+        }
+
+        static string StripComment(string v)
+        {
+            var i = v.IndexOf(';');
+            return (i >= 0 ? v.Substring(0, i) : v).Trim();
+        }
+
+        public static string Pretty(string key)
+        {
+            var upper = new HashSet<string> { "hdr", "fsr", "fg", "taa", "cpu", "gpu", "amd", "xess", "dlss", "fps", "ui", "hud", "lod", "ao", "ssr", "rt" };
+            var words = key.Split('_', StringSplitOptions.RemoveEmptyEntries)
+                .Select((w, i) => upper.Contains(w) ? w.ToUpperInvariant() : i == 0 ? char.ToUpperInvariant(w[0]) + w.Substring(1) : w);
+            return string.Join(" ", words);
+        }
+
+        public string Get(string key, string def = null) =>
+            Entries.FirstOrDefault(e => e.Key.Equals(key, StringComparison.OrdinalIgnoreCase))?.Value ?? def;
+
+        public void Set(string key, string value)
+        {
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var m = KeyLine.Match(lines[i]);
+                if (m.Success && !lines[i].TrimStart().StartsWith(";") && m.Groups[1].Value.Equals(key, StringComparison.OrdinalIgnoreCase))
+                {
+                    var indent = lines[i].Substring(0, lines[i].Length - lines[i].TrimStart().Length);
+                    lines[i] = $"{indent}{m.Groups[1].Value} = {value}";
+                    Save();
+                    return;
+                }
+            }
+            lines.Add($"{key} = {value}");
+            Save();
+        }
+
+        void Save()
+        {
+            if (File.Exists(FilePath))
+            {
+                var bak = FilePath + ".scarlet-bak";
+                if (!File.Exists(bak)) File.Copy(FilePath, bak);
+            }
+            File.WriteAllText(FilePath, string.Join(nl, lines) + nl, new UTF8Encoding(false));
+            Parse();
+        }
+    }
+
+    /// Where a larp runner keeps its pieces. AmericasLauncher's copy keeps cache\ and data\ beside bin\;
+    /// XSEmu's keeps them one folder up from app\.
+    public class RunnerPaths
+    {
+        public string Here, Bin, OptionsIni, GameDirFile, Root, CacheDir, DataDir, Logs, LaunchPs1;
+
+        public static RunnerPaths For(string here)
+        {
+            var p = new RunnerPaths { Here = here };
+            p.Bin = System.IO.Path.Combine(here, "bin");
+            p.OptionsIni = System.IO.Path.Combine(here, "options.ini");
+            p.GameDirFile = System.IO.Path.Combine(here, "game-dir.txt");
+            p.LaunchPs1 = System.IO.Path.Combine(p.Bin, "launch.ps1");
+            var parent = Directory.GetParent(here)?.FullName ?? here;
+            bool hereHas = Directory.Exists(System.IO.Path.Combine(here, "cache")) || Directory.Exists(System.IO.Path.Combine(here, "data"));
+            bool parentHas = Directory.Exists(System.IO.Path.Combine(parent, "cache")) || Directory.Exists(System.IO.Path.Combine(parent, "data"));
+            p.Root = !hereHas && parentHas ? parent : here;
+            p.CacheDir = System.IO.Path.Combine(p.Root, "cache");
+            p.DataDir = System.IO.Path.Combine(p.Root, "data");
+            p.Logs = System.IO.Path.Combine(p.Root, "logs");
+            return p;
+        }
+
+        public string SettingsIni
+        {
+            get
+            {
+                var preferred = System.IO.Path.Combine(DataDir, "7952987A", "settings.ini");
+                if (File.Exists(preferred)) return preferred;
+                if (!Directory.Exists(DataDir)) return preferred;
+                return Directory.GetDirectories(DataDir).Select(d => System.IO.Path.Combine(d, "settings.ini")).FirstOrDefault(File.Exists) ?? preferred;
+            }
+        }
+
+        public string GameDir
+        {
+            get
+            {
+                try { return File.Exists(GameDirFile) ? File.ReadLines(GameDirFile).FirstOrDefault()?.Trim().TrimStart('﻿') ?? "" : ""; }
+                catch { return ""; }
+            }
+            set => File.WriteAllText(GameDirFile, value + "\r\n", new UTF8Encoding(false));
+        }
+
+        /// The options this runner's own launch.ps1 knows, with their defaults: only these may go in options.ini,
+        /// or the runner's own launcher stops with "not an option".
+        public Dictionary<string, string> OptionDefaults()
+        {
+            var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var text = File.ReadAllText(LaunchPs1);
+                var m = Regex.Match(text, @"\$opt\s*=\s*@\{(.*?)\}", RegexOptions.Singleline);
+                if (m.Success)
+                    foreach (Match kv in Regex.Matches(m.Groups[1].Value, @"(\w+)\s*=\s*'([^']*)'"))
+                        d[kv.Groups[1].Value] = kv.Groups[2].Value;
+            }
+            catch { }
+            return d;
+        }
+
+        public Dictionary<string, string> ReadOptions()
+        {
+            var opt = OptionDefaults();
+            if (File.Exists(OptionsIni))
+                foreach (var line in File.ReadAllLines(OptionsIni))
+                {
+                    var t = Regex.Replace(line, "[;#].*$", "").Trim();
+                    var i = t.IndexOf('=');
+                    if (i <= 0) continue;
+                    opt[t.Substring(0, i).Trim().ToLowerInvariant()] = t.Substring(i + 1).Trim().ToLowerInvariant();
+                }
+            return opt;
+        }
+    }
+
+    public class BuildInfo
+    {
+        public string Path, Name, Version, Hash;
+        public long Size;
+        public DateTime Modified;
+
+        static readonly Dictionary<string, BuildInfo> cache = new Dictionary<string, BuildInfo>();
+        static readonly Regex VersionRx = new Regex(@"amd-\d+\.\d+(?:\.\d+)?(?:-[a-z0-9]+)*", RegexOptions.Compiled);
+
+        public static BuildInfo Read(string path)
+        {
+            var fi = new FileInfo(path);
+            var key = $"{path}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}";
+            lock (cache) if (cache.TryGetValue(key, out var hit)) return hit;
+            var b = new BuildInfo { Path = path, Name = fi.Name, Size = fi.Length, Modified = fi.LastWriteTime, Version = "unknown build" };
+            try
+            {
+                var bytes = File.ReadAllBytes(path);
+                var text = Encoding.Latin1.GetString(bytes);
+                // Rust packs strings with no separator, so one copy may run into the next string ("…-hdrperf");
+                // the version itself is the spelling that occurs most often.
+                var best = VersionRx.Matches(text).Select(m => m.Value).GroupBy(v => v)
+                    .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key.Length).Select(g => g.Key).FirstOrDefault();
+                if (best != null) b.Version = best;
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                b.Hash = Convert.ToHexString(sha.ComputeHash(bytes)).Substring(0, 8);
+            }
+            catch { }
+            lock (cache) cache[key] = b;
+            return b;
+        }
+    }
+
+    public static class Launch
+    {
+        /// The environment and command line larp's launch.ps1 would give, from options.ini (same mapping),
+        /// for any build in bin\, plus the profile's own extra variables.
+        public static ProcessStartInfo ForLarp(Profile prof, RunnerPaths p, List<string> notes)
+        {
+            var o = p.ReadOptions();
+            string Opt(string k, string def) => o.TryGetValue(k, out var v) ? v : def;
+            var gameDir = p.GameDir;
+            var title = System.IO.Path.Combine(gameDir, "game_scarlett_master.exe");
+            if (!File.Exists(title)) throw new InvalidOperationException($"No game at {title}. Set the game folder in the Profile tab.");
+            var exe = string.IsNullOrWhiteSpace(prof.Exe) ? System.IO.Path.Combine(p.Bin, "larp.exe") : prof.Exe;
+            if (!File.Exists(exe)) throw new InvalidOperationException($"The build {exe} is missing.");
+
+            var args = new StringBuilder($"run \"{title}\" --execute");
+            if (prof.Console == "s") args.Append(" --console series-s");
+            if (Opt("stream_budget", "default") != "default") args.Append(" --stream-budget ").Append(Opt("stream_budget", ""));
+            if (!string.IsNullOrWhiteSpace(prof.ExtraArgs)) args.Append(' ').Append(prof.ExtraArgs.Trim());
+            args.Append(" --");
+            if (!prof.Intro) args.Append(" -skipToIIS");
+
+            var psi = new ProcessStartInfo(exe, args.ToString())
+            {
+                WorkingDirectory = p.Here,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            var env = psi.Environment;
+            foreach (var k in env.Keys.Where(k => k.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase)).ToList()) env.Remove(k);
+            void Set(string k, string v) => env[k] = v;
+
+            Set("LARP_CACHE_DIR", p.CacheDir);
+            Set("LARP_DATA_DIR", p.DataDir);
+            Set("LARP_DLSS_PATH", System.IO.Path.Combine(p.Bin, "dlss"));
+            Set("LARP_FSR_PATH", System.IO.Path.Combine(p.Bin, "fsr"));
+            if (Opt("frame_rate", "default") != "default") Set("LARP_FRAME_RATE", Opt("frame_rate", ""));
+            if (Opt("wave_lanes", "default") != "default") Set("LARP_HOST_MAX_WAVE", Opt("wave_lanes", ""));
+            if (Opt("darner_mouse", "default") == "on") Set("LARP_MNK", "1");
+            if (Opt("fsr_fg_version", "default") != "default") Set("LARP_FSR_FG_VERSION", Opt("fsr_fg_version", ""));
+            if (Opt("gpu_debug", "on") == "on") Set("LARP_D3D12_DRED", "1");
+            if (Opt("pipeline_wait", "full") != "full") Set("LARP_PIPELINE_WAIT_MS", Opt("pipeline_wait", ""));
+            if (Opt("cpu_cores", "fast") != "fast") Set("LARP_CORES", Opt("cpu_cores", ""));
+            if (Opt("compile_threads", "default") != "default") Set("LARP_PRELOAD_THREADS", Opt("compile_threads", ""));
+            if (Opt("leave_out", "none") != "none") Set("LARP_LEAVE_OUT", Opt("leave_out", ""));
+            if (Opt("fg_hudless", "on") == "off") Set("LARP_FG_HUDLESS", "0");
+            if (Opt("hdr", "off") == "on") Set("LARP_HDR", "1");
+            if (Opt("hdr_paper_white", "default") != "default") Set("LARP_HDR_PAPER_WHITE", Opt("hdr_paper_white", ""));
+            if (Opt("hdr_max_nits", "default") != "default") Set("LARP_HDR_MAX_NITS", Opt("hdr_max_nits", ""));
+            if (Opt("heap_nonuniform", "default") != "default") Set("LARP_HEAP_NONUNIFORM", Opt("heap_nonuniform", ""));
+            if (Opt("mesh_counts", "default") == "exact") Set("LARP_MESH_COUNTS", "exact");
+            var nlq = Opt("no_live_quads", "default");
+            if (nlq == "off") Set("LARP_NO_LIVE_QUADS", "0"); else if (nlq != "default") Set("LARP_NO_LIVE_QUADS", nlq);
+            if (Opt("amd_leave_out", "default") != "default") Set("LARP_AMD_LEAVE_OUT", Opt("amd_leave_out", ""));
+            if (Opt("defer_discards", "off") == "on") Set("LARP_DEFER_DISCARDS", "1");
+            if (Opt("pipeline_hold", "all") == "drawn") Set("LARP_PIPELINE_HOLD", "drawn");
+            if (Opt("fg_proxy", "off") == "on") Set("LARP_FSR_FG_PROXY", "1");
+            if (Opt("xess_fg", "off") != "off")
+            {
+                var xess = System.IO.Path.Combine(p.Bin, "xess");
+                if (File.Exists(System.IO.Path.Combine(xess, "libxess_fg.dll")) && File.Exists(System.IO.Path.Combine(xess, "libxell.dll")))
+                { Set("LARP_XESS_FG", Opt("xess_fg", "")); Set("LARP_XESS_PATH", xess); }
+                else notes.Add("XeSS frame generation is on in options.ini, but its DLLs are not in bin\\xess (the runner's own launcher downloads them once). F10's frame generation is used.");
+            }
+            if (Opt("game_taa", "auto") == "keep") Set("LARP_KEEP_GAME_TAA", "1");
+            if (Opt("bindings_only", "off") == "on") Set("LARP_BINDINGS_ONLY", "1");
+            if (Opt("prompts", "auto") != "auto") Set("LARP_PROMPTS", Opt("prompts", ""));
+            if (Opt("antilag2", "menu") == "on") Set("LARP_ANTILAG2", "1");
+            if (Opt("antilag2", "menu") == "off") Set("LARP_ANTILAG2", "0");
+            if (Opt("heap_first_lane", "default") == "on") Set("LARP_HEAP_FIRST_LANE", "1");
+            if (Opt("heap_first_lane", "default") == "off") Set("LARP_HEAP_FIRST_LANE", "0");
+            if (Opt("audio_gain", "default") != "default") Set("LARP_DSP_GAIN", Opt("audio_gain", ""));
+            if (Opt("audio_reverb", "on") == "off") Set("LARP_DSP_CONVOLVE", "0");
+            if (Opt("byte_views", "default") == "off") Set("LARP_BYTE_VIEWS", "0");
+            if (Opt("shader_replace", "on") == "off")
+            {
+                var none = System.IO.Path.Combine(p.Bin, "shader-replace-none");
+                Directory.CreateDirectory(none);
+                Set("LARP_SHADER_REPLACE", none);
+            }
+            ApplyExtra(env, prof.ExtraEnv);
+            Directory.CreateDirectory(p.CacheDir);
+            Directory.CreateDirectory(p.DataDir);
+            Directory.CreateDirectory(p.Logs);
+            return psi;
+        }
+
+        public static ProcessStartInfo ForCustom(Profile prof)
+        {
+            if (!File.Exists(prof.Exe)) throw new InvalidOperationException($"No program at {prof.Exe}.");
+            var psi = new ProcessStartInfo(prof.Exe, prof.ExtraArgs ?? "")
+            {
+                WorkingDirectory = string.IsNullOrWhiteSpace(prof.WorkDir) ? System.IO.Path.GetDirectoryName(prof.Exe) : prof.WorkDir,
+                UseShellExecute = false,
+            };
+            ApplyExtra(psi.Environment, prof.ExtraEnv);
+            return psi;
+        }
+
+        static void ApplyExtra(IDictionary<string, string> env, string extra)
+        {
+            if (string.IsNullOrWhiteSpace(extra)) return;
+            foreach (var line in extra.Split('\n'))
+            {
+                var t = line.Trim();
+                if (t.Length == 0 || t.StartsWith("#") || t.StartsWith(";")) continue;
+                var i = t.IndexOf('=');
+                if (i <= 0) continue;
+                var k = t.Substring(0, i).Trim();
+                var v = t.Substring(i + 1).Trim();
+                if (v.Length == 0) env.Remove(k); else env[k] = v;
+            }
+        }
+
+        /// A one-program fork (VIctory-style): its exe with the profile's argument template, {game} the game's exe.
+        public static ProcessStartInfo ForExe(Profile prof, string gameDir)
+        {
+            var title = System.IO.Path.Combine(gameDir ?? "", "game_scarlett_master.exe");
+            if (!File.Exists(title)) throw new InvalidOperationException($"No game at {title}. Set the game folder in the Profile tab.");
+            if (!File.Exists(prof.Exe)) throw new InvalidOperationException($"The program {prof.Exe} is missing.");
+            var template = string.IsNullOrWhiteSpace(prof.ExtraArgs) ? "run \"{game}\" --execute" : prof.ExtraArgs;
+            var psi = new ProcessStartInfo(prof.Exe, template.Replace("{game}", title).Replace("{gamedir}", gameDir))
+            {
+                WorkingDirectory = System.IO.Path.GetDirectoryName(prof.Exe),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            ApplyExtra(psi.Environment, prof.ExtraEnv);
+            return psi;
+        }
+    }
+}

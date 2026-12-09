@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="g1" x1="0.5" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#FF8A2B"/><stop offset="0.6" stop-color="#FF2E63"/><stop offset="1" stop-color="#C8102E"/></linearGradient>
+    <linearGradient id="g2" x1="0.5" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#FFC15C"/><stop offset="1" stop-color="#FF5A36"/></linearGradient>
+    <radialGradient id="core" cx="0.5" cy="0.45" r="0.6"><stop offset="0" stop-color="#FFF8E6"/><stop offset="0.55" stop-color="#FFD27A"/><stop offset="1" stop-color="#FF9F43"/></radialGradient>
+    <filter id="bloom" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="22"/></filter>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#26101A"/><stop offset="0.55" stop-color="#140B12"/><stop offset="1" stop-color="#09080C"/></linearGradient>
+    <radialGradient id="heat" cx="0.5" cy="0.56" r="0.55"><stop offset="0" stop-color="#FF3B3B" stop-opacity="0.42"/><stop offset="0.6" stop-color="#C8102E" stop-opacity="0.10"/><stop offset="1" stop-color="#C8102E" stop-opacity="0"/></radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.20"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.03"/><stop offset="1" stop-color="#FF6B8E" stop-opacity="0.22"/></linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#tile)"/>
+  <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#heat)"/>
+  <rect x="66" y="66" width="892" height="892" rx="206" fill="none" stroke="url(#rim)" stroke-width="4"/>
+  <g transform="translate(512 540) scale(1.62)">
+    <path d="M0 -150 C 40 -96 92 -60 92 14 C 92 76 50 116 0 116 C -50 116 -92 76 -92 14 C -92 -60 -40 -96 0 -150 Z" fill="#FF3B3B" opacity="0.55" filter="url(#bloom)"/>
+    <path d="M0 -218 C 64 -136 146 -86 146 22 C 146 116 80 176 0 176 C -80 176 -146 116 -146 22 C -146 -86 -64 -136 0 -218 Z" fill="none" stroke="url(#g1)" stroke-width="22" stroke-linejoin="round"/>
+    <path d="M0 -142 C 42 -88 98 -54 98 24 C 98 88 54 128 0 128 C -54 128 -98 88 -98 24 C -98 -54 -42 -88 0 -142 Z" fill="none" stroke="url(#g2)" stroke-width="18" stroke-linejoin="round"/>
+    <path d="M0 -62 C 22 -32 52 -12 52 30 C 52 64 28 84 0 84 C -28 84 -52 64 -52 30 C -52 -12 -22 -32 0 -62 Z" fill="url(#core)"/></g>
+</svg>

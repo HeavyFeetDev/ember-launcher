@@ -1,0 +1,109 @@
+﻿<p align="center">
+  <img src="assets/ember-banner.png" alt="Ember â€” the AMD-first compatibility launcher" width="100%">
+</p>
+
+<h3 align="center">The AMD-first compatibility launcher.</h3>
+<p align="center">Discover, install and run community Xbox Series compatibility builds, tuned for Radeon.</p>
+
+<p align="center">
+  <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/HeavyFeetDev/ember-launcher?label=download&color=FF2E63&style=for-the-badge"></a>
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-1a1a24?style=for-the-badge">
+  <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-FF8A2B?style=for-the-badge">
+</p>
+
+---
+
+Ember is a desktop launcher for the community compatibility layers that run Xbox Series titles on Windows (larp, larp-amd, LarpCity and the VIctory family of forks). It is built for **AMD Radeon** owners: it only lists builds people actually run on AMD, only installs AMD downloads, and keeps your own builds, saves and settings out of the way of updates.
+
+> Ember contains **no game files** and no compatibility layer of its own. It downloads the forks you choose from their own GitHub releases. You need your own copy of the game.
+
+## Features
+
+**Discover â€” live, AMD only**
+- The live [PortWatch](https://portwatch-vi.xyz) board, filtered to builds with AMD reports: lab score, fps on AMD, crash rate, VRAM, RT, how many testers it works for. Refreshes every minute.
+- Every card is also the installer: open a fork, pick any release, install.
+
+**Install anything, side by side**
+- Releases are downloaded from GitHub and checked against GitHub's SHA-256 before anything is installed.
+- When a fork publishes separate packages per GPU (AMD / NVIDIA / Intel Arc / Linux), Ember only offers the AMD one.
+- Forks that publish no downloads can be built from source (git + cargo).
+- Every version gets its own folder. Saves, settings and the shader cache are shared per fork, so switching versions keeps your progress.
+
+**Your builds stay yours**
+- Each version shows its **OFFICIAL** build and any **CUSTOM** builds you add (your own `larp.exe` variants). Play runs whichever you choose â€” nothing is copied or renamed.
+- Auto-update installs new official releases *beside* your current ones, never while you play, and never touches custom builds.
+
+**Tune every option**
+- **Graphics**: every game setting in `settings.ini`, generated from the file's own documentation, with search.
+- **Runner**: the larp `options.ini` (HDR, paper white, wave lanes, pipeline wait, Anti-Lag 2, game TAA, frame generationâ€¦), limited to the options that version understands.
+- **Profile**: console (Series X/S), skip intro, extra arguments and environment variables per version.
+
+**Clean uninstall**
+- Removes a version completely, with a clear choice (and sizes) for its shader cache, logs, saves and custom builds. Ember never deletes anything outside its own `forks` folder.
+
+**Discord**
+- Shows *Playing Ember* with the fork, build and game version you're running and a timer. Detects Discord automatically; the game's name is never shown.
+
+## Screenshots
+
+| Library & builds | Discover |
+|---|---|
+| ![Builds](assets/screenshots/builds.png) | ![Discover](assets/screenshots/discover.png) |
+| **Install a version** | **Clean uninstall** |
+| ![Install](assets/screenshots/install.png) | ![Uninstall](assets/screenshots/uninstall.png) |
+| **Every game setting** | **Settings & Discord** |
+| ![Graphics](assets/screenshots/graphics.png) | ![Settings](assets/screenshots/settings.png) |
+
+## Download
+
+1. Get `Ember-<version>-win-x64.zip` from the [latest release](../../releases/latest).
+2. Unzip it anywhere you like (installed forks go into a `forks` folder next to `Ember.exe`, so pick a drive with space).
+3. Run `Ember.exe`, set your game folder in **Settings**, then open **Discover** and install a build.
+
+Windows 10 or 11, 64-bit. The release is self-contained: no .NET install needed. Building forks from source additionally needs [Git](https://git-scm.com) and [Rust](https://rustup.rs).
+
+## How it works
+
+```
+Ember.exe
+forks/
+  iceboerg00-larp-amd/          one folder per fork
+    amd-4.6.1/                  one folder per version (scarlet-install.json marks the official build)
+      bin/larp.exe              OFFICIAL
+      bin/larp.my-build.exe     CUSTOM (yours)
+      options.ini
+    data/                       saves + settings.ini, shared by all versions of the fork
+    cache/                      shader / pipeline cache, shared
+    logs/
+```
+
+For larp packages Ember starts the chosen `larp*.exe` directly with the same `LARP_*` environment the package's own `launch.ps1` would set from `options.ini`, plus your per-version extras. Single-program forks are started with an argument template (`run "{game}" --execute` by default).
+
+### Command line
+
+| | |
+|---|---|
+| `Ember.exe --install owner/repo [tag]` | install a release without the window (newest full release without a tag) |
+| `Ember.exe --uninstall owner/repo tag` | remove a version and everything of it |
+| `Ember.exe --tab Discover --snapshot out.png` | render a page to a PNG (docs, bug reports) |
+
+## Building
+
+```powershell
+dotnet publish Ember.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o publish
+```
+
+Requires the .NET 8 SDK. No NuGet packages.
+
+## Credits
+
+- Live data: [PortWatch](https://portwatch-vi.xyz) community reports.
+- The compatibility layers Ember installs belong to their authors â€” see each fork's repository and license.
+
+## Disclaimer
+
+Ember is an independent community project. It is not affiliated with, endorsed by or sponsored by AMD, Microsoft, any game publisher, PortWatch, or the authors of the forks it lists. AMD and Radeon are trademarks of Advanced Micro Devices, Inc. Forks are third-party software that run on your PC; review a project before you install or build it.
+
+## License
+
+[GPL-3.0](LICENSE)

@@ -1,0 +1,302 @@
+<Window x:Class="Ember.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Ember" Width="1280" Height="820" MinWidth="1060" MinHeight="680"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource Bg}"
+        WindowStyle="None" ResizeMode="CanResize" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
+
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+  </WindowChrome.WindowChrome>
+
+  <Grid x:Name="RootGrid">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="270"/>
+      <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+
+    <!-- ============ Sidebar ============ -->
+    <Border Grid.Column="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource StrokeSoft}" BorderThickness="0,0,1,0">
+      <Grid Margin="18,0,18,18">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Logo -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="6,26,0,30">
+          <Border Width="38" Height="38" CornerRadius="11" Background="#1C0E15" BorderBrush="#33FF6B8E" BorderThickness="1">
+            <Border.Effect><DropShadowEffect Color="#FF2E63" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
+            <Viewbox Margin="5">
+              <Canvas Width="340" Height="420">
+                <Canvas.RenderTransform><TranslateTransform X="170" Y="228"/></Canvas.RenderTransform>
+                <Path Data="M0,-218 C64,-136 146,-86 146,22 C146,116 80,176 0,176 C-80,176 -146,116 -146,22 C-146,-86 -64,-136 0,-218 Z" StrokeThickness="26" StrokeLineJoin="Round">
+                  <Path.Stroke><LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FF8A2B" Offset="0"/><GradientStop Color="#FF2E63" Offset="0.6"/><GradientStop Color="#C8102E" Offset="1"/></LinearGradientBrush></Path.Stroke>
+                </Path>
+                <Path Data="M0,-142 C42,-88 98,-54 98,24 C98,88 54,128 0,128 C-54,128 -98,88 -98,24 C-98,-54 -42,-88 0,-142 Z" StrokeThickness="22" StrokeLineJoin="Round">
+                  <Path.Stroke><LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FFC15C" Offset="0"/><GradientStop Color="#FF5A36" Offset="1"/></LinearGradientBrush></Path.Stroke>
+                </Path>
+                <Path Data="M0,-62 C22,-32 52,-12 52,30 C52,64 28,84 0,84 C-28,84 -52,64 -52,30 C-52,-12 -22,-32 0,-62 Z">
+                  <Path.Fill><RadialGradientBrush GradientOrigin="0.5,0.45" Center="0.5,0.45" RadiusX="0.6" RadiusY="0.6"><GradientStop Color="#FFF8E6" Offset="0"/><GradientStop Color="#FFD27A" Offset="0.55"/><GradientStop Color="#FF9F43" Offset="1"/></RadialGradientBrush></Path.Fill>
+                </Path>
+              </Canvas>
+            </Viewbox>
+          </Border>
+          <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+            <TextBlock Text="EMBER" FontSize="17" FontWeight="Bold" Foreground="White">
+              <TextBlock.Effect><DropShadowEffect Color="#000000" BlurRadius="8" ShadowDepth="0" Opacity="0.6"/></TextBlock.Effect>
+            </TextBlock>
+            <TextBlock Text="AMD LAUNCHER" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Faint}" Margin="1,1,0,0"/>
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Row="1">
+          <Grid Margin="0,0,0,18">
+            <Border x:Name="DiscoverItem" CornerRadius="12" Padding="12,11" Cursor="Hand" BorderThickness="1"
+                    Background="Transparent" BorderBrush="Transparent" MouseLeftButtonUp="Discover_Click">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="32" Height="32" CornerRadius="9" Background="{StaticResource AccentGrad}">
+                  <Path Data="M5,0 A5,5 0 1 1 4.99,0 M8.5,8.5 L12,12" Stroke="White" StrokeThickness="1.8" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Discover" FontSize="13.5" FontWeight="SemiBold"/>
+                    <Ellipse x:Name="LiveDot" Width="6" Height="6" Fill="#FF2E63" VerticalAlignment="Center" Margin="8,1,0,0"/>
+                    <TextBlock Text="LIVE" FontSize="9.5" FontWeight="Bold" Foreground="#FF6B8E" VerticalAlignment="Center" Margin="5,1,0,0"/>
+                  </StackPanel>
+                  <TextBlock x:Name="DiscoverSub" Text="AMD builds · PortWatch" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
+                </StackPanel>
+              </Grid>
+            </Border>
+            <Border x:Name="DiscoverBar" Width="3" CornerRadius="2" HorizontalAlignment="Left" Margin="0,13,0,13" Background="{StaticResource AccentGrad}" Visibility="Collapsed"/>
+          </Grid>
+          <Grid Margin="6,0,0,4">
+            <TextBlock Text="LIBRARY" Style="{StaticResource Caption}"/>
+            <TextBlock x:Name="ProfileCount" Text="0" Style="{StaticResource Caption}" HorizontalAlignment="Right" Margin="0,0,6,0"/>
+          </Grid>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-8,0" Padding="0,0,8,0">
+          <StackPanel x:Name="Side"/>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="3" Margin="0,12,0,0">
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Button Content="+  Program profile" Click="NewCustom_Click" HorizontalAlignment="Stretch"/>
+            <Button x:Name="SettingsBtn" Grid.Column="2" Click="Settings_Click" ToolTip="Settings" Padding="12,9">
+              <Path Data="M7,0 L9,0 L9.5,2.2 L11.4,3 L13.3,1.8 L14.7,3.2 L13.5,5.1 L14.3,7 L16.5,7.5 L16.5,9.5 L14.3,10 L13.5,11.9 L14.7,13.8 L13.3,15.2 L11.4,14 L9.5,14.8 L9,17 L7,17 L6.5,14.8 L4.6,14 L2.7,15.2 L1.3,13.8 L2.5,11.9 L1.7,10 L-0.5,9.5 L-0.5,7.5 L1.7,7 L2.5,5.1 L1.3,3.2 L2.7,1.8 L4.6,3 L6.5,2.2 Z M8,5.5 A3,3 0 1 0 8.01,5.5 Z"
+                    Fill="#8E8EA3" Width="16" Height="16" Stretch="Uniform"/>
+            </Button>
+          </Grid>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ============ Main ============ -->
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="40"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+
+      <!-- Title bar -->
+      <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Style="{StaticResource ChromeButton}" Click="Min_Click">
+          <Path Data="M0,0 L10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1"/>
+        </Button>
+        <Button Style="{StaticResource ChromeButton}" Click="Max_Click">
+          <Border Width="10" Height="10" BorderThickness="1" BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" CornerRadius="2"/>
+        </Button>
+        <Button x:Name="CloseBtn" Style="{StaticResource ChromeButton}" Click="Close_Click">
+          <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1"/>
+        </Button>
+      </StackPanel>
+
+      <!-- Hero -->
+      <Border Grid.Row="1" Margin="28,0,28,0" CornerRadius="22" MinHeight="250" ClipToBounds="True" x:Name="Hero">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#1A0E1C" Offset="0"/>
+            <GradientStop Color="#120C16" Offset="0.55"/>
+            <GradientStop Color="#0D0D13" Offset="1"/>
+          </LinearGradientBrush>
+        </Border.Background>
+        <Grid>
+          <Canvas x:Name="Glow" IsHitTestVisible="False">
+            <Ellipse x:Name="GlowA" Width="520" Height="360" Canvas.Left="520" Canvas.Top="-120" Fill="#FF2E63" Opacity="0.42">
+              <Ellipse.Effect><BlurEffect Radius="140" KernelType="Gaussian" RenderingBias="Performance"/></Ellipse.Effect>
+            </Ellipse>
+            <Ellipse x:Name="GlowB" Width="460" Height="320" Canvas.Left="760" Canvas.Top="60" Fill="#FF8A2B" Opacity="0.30">
+              <Ellipse.Effect><BlurEffect Radius="140" KernelType="Gaussian" RenderingBias="Performance"/></Ellipse.Effect>
+            </Ellipse>
+            <Ellipse Width="300" Height="300" Canvas.Left="-120" Canvas.Top="120" Fill="#5B2EFF" Opacity="0.14">
+              <Ellipse.Effect><BlurEffect Radius="120" KernelType="Gaussian" RenderingBias="Performance"/></Ellipse.Effect>
+            </Ellipse>
+          </Canvas>
+          <!-- fine grid texture -->
+          <Border Opacity="0.05" IsHitTestVisible="False">
+            <Border.Background>
+              <DrawingBrush TileMode="Tile" Viewport="0,0,28,28" ViewportUnits="Absolute">
+                <DrawingBrush.Drawing>
+                  <GeometryDrawing Geometry="M0,0 L28,0 M0,0 L0,28">
+                    <GeometryDrawing.Pen><Pen Brush="White" Thickness="1"/></GeometryDrawing.Pen>
+                  </GeometryDrawing>
+                </DrawingBrush.Drawing>
+              </DrawingBrush>
+            </Border.Background>
+          </Border>
+          <Border CornerRadius="22" BorderThickness="1" IsHitTestVisible="False">
+            <Border.BorderBrush>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#33FFFFFF" Offset="0"/>
+                <GradientStop Color="#08FFFFFF" Offset="0.5"/>
+                <GradientStop Color="#22FF6B8E" Offset="1"/>
+              </LinearGradientBrush>
+            </Border.BorderBrush>
+          </Border>
+
+          <Grid Margin="38,32,38,32">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel VerticalAlignment="Center">
+              <Border x:Name="StatusPill" HorizontalAlignment="Left" CornerRadius="9" Padding="10,4" Background="#1AFFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+                <StackPanel Orientation="Horizontal">
+                  <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{StaticResource Good}" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="StatusText" Text="READY" FontSize="11" FontWeight="SemiBold" Margin="7,0,0,0" Foreground="#E6E6EE"/>
+                </StackPanel>
+              </Border>
+              <TextBlock x:Name="HeroTitle" Text="Select a profile" FontSize="38" FontWeight="Bold" Margin="0,14,0,0" TextTrimming="CharacterEllipsis">
+                <TextBlock.Effect><DropShadowEffect Color="Black" BlurRadius="18" ShadowDepth="0" Opacity="0.5"/></TextBlock.Effect>
+              </TextBlock>
+              <TextBlock x:Name="HeroSub" Text="" FontSize="14" Foreground="#B4B4C6" Margin="2,6,0,0" TextTrimming="CharacterEllipsis"/>
+              <WrapPanel x:Name="Chips" Margin="0,18,0,0"/>
+            </StackPanel>
+
+            <StackPanel x:Name="PlayArea" Grid.Column="1" VerticalAlignment="Center" Margin="24,0,0,0">
+              <Button x:Name="PlayBtn" Click="Play_Click" Cursor="Hand" Width="230" Height="68" RenderTransformOrigin="0.5,0.5">
+                <Button.RenderTransform><ScaleTransform x:Name="PlayScale" ScaleX="1" ScaleY="1"/></Button.RenderTransform>
+                <Button.Template>
+                  <ControlTemplate TargetType="Button">
+                    <Grid>
+                      <Border x:Name="Glow" CornerRadius="34" Background="{StaticResource AccentGrad}" Opacity="0.65" Margin="10,14,10,-2">
+                        <Border.Effect><BlurEffect Radius="28"/></Border.Effect>
+                      </Border>
+                      <Border x:Name="Bd" CornerRadius="34" Background="{StaticResource AccentGrad}">
+                        <Grid>
+                          <Border CornerRadius="34" Margin="1" Opacity="0.35">
+                            <Border.Background>
+                              <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#66FFFFFF" Offset="0"/>
+                                <GradientStop Color="#00FFFFFF" Offset="0.55"/>
+                              </LinearGradientBrush>
+                            </Border.Background>
+                          </Border>
+                          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                      </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Glow" Property="Opacity" Value="0.95"/></Trigger>
+                      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.35"/><Setter TargetName="Glow" Property="Opacity" Value="0"/></Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Button.Template>
+                <StackPanel Orientation="Horizontal">
+                  <Path x:Name="PlayIcon" Data="M0,0 L14,8 L0,16 Z" Fill="White" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                  <TextBlock x:Name="PlayText" Text="PLAY" FontSize="19" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+              <TextBlock x:Name="PlayHint" Text="" FontSize="12" Foreground="#9A9AB0" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+            </StackPanel>
+          </Grid>
+        </Grid>
+      </Border>
+
+      <!-- Nav -->
+      <Grid Grid.Row="2" Margin="28,22,28,12">
+        <StackPanel x:Name="NavPills" Orientation="Horizontal">
+          <RadioButton x:Name="NavBuilds" Content="Builds" Style="{StaticResource NavPill}" GroupName="nav" IsChecked="True" Checked="Nav_Checked"/>
+          <RadioButton x:Name="NavGraphics" Content="Graphics" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
+          <RadioButton x:Name="NavRunner" Content="Runner" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
+          <RadioButton x:Name="NavProfile" Content="Profile" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
+          <RadioButton x:Name="NavLog" Content="Log" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
+        </StackPanel>
+        <StackPanel x:Name="DiscoverBarTop" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center"/>
+        <Grid x:Name="SearchWrap" HorizontalAlignment="Right" Width="240">
+          <TextBox x:Name="SearchBox" Height="36" Padding="32,0,10,0" VerticalContentAlignment="Center" TextChanged="Search_Changed"/>
+          <Path Data="M6,0 A6,6 0 1 1 5.99,0 M10.5,10.5 L14,14" Stroke="#6A6A80" StrokeThickness="1.5" Margin="12,0,0,0"
+                VerticalAlignment="Center" HorizontalAlignment="Left" IsHitTestVisible="False"/>
+          <TextBlock x:Name="SearchHint" Text="Search settings" Foreground="#5C5C70" FontSize="13" Margin="34,0,0,0"
+                     VerticalAlignment="Center" IsHitTestVisible="False"/>
+        </Grid>
+      </Grid>
+
+      <!-- Pages -->
+      <ScrollViewer x:Name="PageScroll" Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="28,4,22,28">
+        <StackPanel x:Name="Page"/>
+      </ScrollViewer>
+
+      <!-- Log page sits outside the scroller so its own box scrolls -->
+      <Grid x:Name="LogPage" Grid.Row="3" Margin="28,4,28,28" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+          <Button Content="Open logs folder" Click="OpenLogs_Click" Margin="0,0,8,0"/>
+          <Button Content="Open runner folder" Click="OpenRunner_Click" Margin="0,0,8,0"/>
+          <Button Content="Open data folder" Click="OpenData_Click" Margin="0,0,8,0"/>
+          <CheckBox x:Name="FollowLog" Style="{StaticResource Switch}" IsChecked="True" VerticalAlignment="Center" Margin="8,0,0,0">
+            <TextBlock Text="Follow" Foreground="{StaticResource Muted}" FontSize="13"/>
+          </CheckBox>
+        </StackPanel>
+        <Border Grid.Row="1" CornerRadius="14" Background="#0B0B10" BorderBrush="{StaticResource StrokeSoft}" BorderThickness="1">
+          <TextBox x:Name="LogBox" Style="{x:Null}" Background="Transparent" BorderThickness="0" Foreground="#B9B9CC"
+                   FontFamily="{StaticResource MonoFont}" FontSize="12" IsReadOnly="True" Padding="16,12"
+                   TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+        </Border>
+      </Grid>
+
+      <!-- Toast -->
+      <Border x:Name="Toast" Grid.Row="3" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,32,28"
+              CornerRadius="12" Background="#1B1B25" BorderBrush="#2E2E3C" BorderThickness="1" Padding="16,11" Opacity="0" IsHitTestVisible="False">
+        <Border.Effect><DropShadowEffect Color="Black" BlurRadius="24" ShadowDepth="4" Opacity="0.5"/></Border.Effect>
+        <StackPanel Orientation="Horizontal">
+          <Ellipse x:Name="ToastDot" Width="8" Height="8" Fill="{StaticResource Good}" VerticalAlignment="Center"/>
+          <TextBlock x:Name="ToastText" Text="" Margin="10,0,0,0" FontSize="13" MaxWidth="520" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Modal: confirmations drawn in the app's own style -->
+    <Grid x:Name="Modal" Grid.ColumnSpan="2" Visibility="Collapsed" Background="#B8050508">
+      <Border x:Name="ModalCard" Width="580" VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="20"
+              Background="#121219" BorderBrush="#2A2A38" BorderThickness="1" Padding="28,24,28,22">
+        <Border.Effect><DropShadowEffect Color="Black" BlurRadius="60" ShadowDepth="10" Opacity="0.7"/></Border.Effect>
+        <StackPanel>
+          <TextBlock x:Name="ModalTitle" FontSize="20" FontWeight="Bold" TextWrapping="Wrap"/>
+          <TextBlock x:Name="ModalText" FontSize="13" Foreground="{StaticResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+          <ContentPresenter x:Name="ModalBody" Margin="0,16,0,0"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+            <Button x:Name="ModalCancel" Content="Cancel" Margin="0,0,8,0" Padding="18,9"/>
+            <Button x:Name="ModalOk" Content="OK" Style="{StaticResource AccentButton}" Padding="18,9"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

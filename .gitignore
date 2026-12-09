@@ -1,0 +1,14 @@
+# build output
+bin/
+obj/
+app/
+publish/
+release/
+*.user
+.vs/
+
+# Ember's local data (installed forks, settings, logs)
+forks/
+scarlet.json
+scarlet*.json.bak
+*.log
