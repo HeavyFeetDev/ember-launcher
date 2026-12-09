@@ -45,6 +45,8 @@ namespace Ember
         public string Backdrop { get; set; } = "acrylic";   // acrylic | mica | off
         public bool FireEffect { get; set; } = true;
         public List<SessionRec> Sessions { get; set; } = new List<SessionRec>();
+        public bool TrayIcon { get; set; } = false;          // off: closing the window quits Ember
+        public CrashRec LastCrash { get; set; }
         public string DiscordAppId { get; set; } = "";
 
         public bool AutoFor(string repo) => repo != null && (!ForkAuto.TryGetValue(repo, out var on) || on);

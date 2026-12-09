@@ -10,6 +10,16 @@ namespace Ember
         protected override async void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            // Ember's own errors are written to crash-reports\ (user name removed) instead of vanishing.
+            bool told = false;
+            DispatcherUnhandledException += (s, ex) =>
+            {
+                Ember.MainWindow.LogEmberCrash(ex.Exception, "UI thread");
+                ex.Handled = true;
+                if (!told) { told = true; System.Windows.MessageBox.Show("Ember hit an error and kept running. Details were saved in the crash-reports folder next to Ember.exe.", "Ember"); }
+            };
+            AppDomain.CurrentDomain.UnhandledException += (s, ex) => { if (ex.ExceptionObject is Exception x) Ember.MainWindow.LogEmberCrash(x, "background"); };
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, ex) => { Ember.MainWindow.LogEmberCrash(ex.Exception, "task"); ex.SetObserved(); };
             // Ember.exe --self-update-test: download the latest release through the updater, report, quit.
             if (e.Args.FirstOrDefault() == "--self-update-test")
             {

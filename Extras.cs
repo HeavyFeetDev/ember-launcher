@@ -1,0 +1,328 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using IOPath = System.IO.Path;
+
+namespace Ember
+{
+    /// Play clean, mod profiles, the crash helper and the tray icon.
+    public partial class MainWindow
+    {
+        // ---------------- Play clean ----------------
+
+        bool playClean, stoppedByUser;
+
+        void PlayClean_Click(object s, System.Windows.Input.MouseButtonEventArgs e) => StartPlay(clean: true);
+
+        void StartPlay(bool clean)
+        {
+            playClean = clean;
+            try { Play_Click(null, null); }
+            finally { playClean = false; }
+        }
+
+        /// larp skips its mods\ folders when LARP_NO_MODS=1 (one run only; nothing on disk changes).
+        void ApplyCleanRun(System.Diagnostics.ProcessStartInfo psi)
+        {
+            if (!playClean || cur?.Kind != "larp") return;
+            psi.Environment["LARP_NO_MODS"] = "1";
+        }
+
+        void UpdatePlayCleanLink()
+        {
+            bool show = cur != null && cur.Kind == "larp" && !Busy && !externalRunning && page != "Discover" && page != "Settings";
+            PlayCleanLink.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (show)
+            {
+                var on = Mods.List(Mods.DirFor(cur)).Count(m => m.Enabled);
+                PlayCleanLink.Text = on > 0 ? $"▷  Play without mods ({on} on)" : "▷  Play without mods";
+            }
+        }
+
+        // ---------------- mod profiles ----------------
+
+        const string ModProfilesFile = "ember-profiles.json";
+
+        static Dictionary<string, List<string>> LoadModProfiles(string dir)
+        {
+            try
+            {
+                var f = IOPath.Combine(dir, ModProfilesFile);
+                return File.Exists(f) ? JsonSerializer.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText(f)) ?? new() : new();
+            }
+            catch { return new(); }
+        }
+
+        static void SaveModProfiles(string dir, Dictionary<string, List<string>> p)
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(IOPath.Combine(dir, ModProfilesFile), JsonSerializer.Serialize(p, new JsonSerializerOptions { WriteIndented = true }));
+        }
+
+        /// Switches every mod on or off so exactly the profile's mods are on.
+        void ApplyModProfile(string dir, string name, IEnumerable<string> on)
+        {
+            var set = new HashSet<string>(on, StringComparer.OrdinalIgnoreCase);
+            int changed = 0;
+            foreach (var m in Mods.List(dir))
+            {
+                bool want = set.Contains(m.Name);
+                if (m.Enabled != want) { Mods.SetEnabled(m, want); changed++; }
+            }
+            var missing = set.Count(n => !Mods.List(dir).Any(m => m.Name.Equals(n, StringComparison.OrdinalIgnoreCase)));
+            ToastMsg($"Profile \"{name}\": {set.Count - missing} mod(s) on" + (missing > 0 ? $", {missing} no longer in the folder" : "") + (changed == 0 ? " (already set)" : ""), missing == 0);
+            RenderPage();
+        }
+
+        void ModProfilesCard(string dir)
+        {
+            var mods = Mods.List(dir);
+            var profiles = LoadModProfiles(dir);
+            var currentOn = mods.Where(m => m.Enabled).Select(m => m.Name).ToList();
+            var body = new StackPanel();
+
+            FrameworkElement ProfileRow(string name, List<string> on, bool builtIn)
+            {
+                bool active = on.Count == currentOn.Count && on.All(n => currentOn.Contains(n, StringComparer.OrdinalIgnoreCase));
+                var g = new Grid { MinHeight = 48 };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 7, 12, 7) };
+                var t = new StackPanel { Orientation = Orientation.Horizontal };
+                t.Children.Add(new TextBlock { Text = name, FontSize = 13.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 10, 0) });
+                if (active) t.Children.Add(Pill("ACTIVE", "#3DDC97"));
+                left.Children.Add(t);
+                left.Children.Add(new TextBlock
+                {
+                    Text = on.Count == 0 ? "Every mod off" : $"{on.Count} on: " + string.Join(", ", on.Take(4)) + (on.Count > 4 ? $" +{on.Count - 4}" : ""),
+                    FontSize = 12, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis,
+                });
+                g.Children.Add(left);
+                var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                var apply = Btn("Apply", () => ApplyModProfile(dir, name, on), accent: !active, margin: new Thickness(0));
+                apply.IsEnabled = !active;
+                right.Children.Add(apply);
+                if (!builtIn)
+                {
+                    var del = Btn("Delete", () => { var p = LoadModProfiles(dir); p.Remove(name); SaveModProfiles(dir, p); RenderPage(); });
+                    Danger(del);
+                    right.Children.Add(del);
+                }
+                Grid.SetColumn(right, 1);
+                g.Children.Add(right);
+                return new Border { BorderBrush = (Brush)FindResource("StrokeSoft"), BorderThickness = new Thickness(0, 1, 0, 0), Child = g };
+            }
+
+            body.Children.Add(ProfileRow("Vanilla", new List<string>(), true));
+            foreach (var kv in profiles.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase)) body.Children.Add(ProfileRow(kv.Key, kv.Value, false));
+            var save = Btn("Save current as…", async () =>
+            {
+                var box = new TextBox { Width = 380, Text = "" };
+                var ok = await ShowModal("Save mod profile", $"Saves which mods are on right now ({currentOn.Count}). Applying it later switches exactly these on and the rest off.", box, "Save", false);
+                var name = box.Text.Trim();
+                if (!ok || name.Length == 0) return;
+                if (name.Equals("Vanilla", StringComparison.OrdinalIgnoreCase)) { ToastMsg("\"Vanilla\" is built in; pick another name", false); return; }
+                var p = LoadModProfiles(dir);
+                p[name] = currentOn;
+                SaveModProfiles(dir, p);
+                ToastMsg($"Saved \"{name}\"");
+                RenderPage();
+            }, accent: true, margin: new Thickness(0));
+            Page.Children.Add(Card("Mod profiles", "Named sets of mods. Apply one to switch exactly those mods on and every other mod off.", body, save));
+        }
+
+        // ---------------- crash helper ----------------
+
+        /// After a run that ended with an error: what happened, the log lines that matter, and a report zip.
+        void CrashCard()
+        {
+            var c = config.LastCrash;
+            if (c == null || cur == null || c.ProfileId != cur.Id) return;
+            var log = LogPath;
+            var lines = new List<string>();
+            try
+            {
+                if (log != null && File.Exists(log))
+                {
+                    using var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    fs.Seek(Math.Max(0, fs.Length - 200 * 1024), SeekOrigin.Begin);
+                    var all = new StreamReader(fs).ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToList();
+                    var bad = all.Where(l => Regex.IsMatch(l, @"\b(ERROR|WARN|panic|fatal|device (removed|lost|hung)|DXGI_ERROR|exception|crash)", RegexOptions.IgnoreCase) && !l.Contains("refused dll")).ToList();
+                    lines = (bad.Count > 0 ? bad : all).TakeLast(10).Select(l => Regex.Replace(l, @"^\d{4}-\d\d-\d\dT[\d:\.]+Z\s+", "")).Select(Scrub).ToList();
+                }
+            }
+            catch { }
+
+            var body = new StackPanel();
+            var logBox = new Border
+            {
+                CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Color.FromArgb(0x80, 0x08, 0x08, 0x0C)), Padding = new Thickness(14, 10, 14, 10),
+                Child = new TextBlock { Text = lines.Count == 0 ? "The log has no lines to show." : string.Join("\n", lines.Select(l => l.Length > 190 ? l.Substring(0, 190) + "…" : l)), FontFamily = (FontFamily)FindResource("MonoFont"), FontSize = 11.5, Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xB8, 0xB8)), TextWrapping = TextWrapping.Wrap },
+            };
+            body.Children.Add(logBox);
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+            actions.Children.Add(Btn("Zip logs for a report", () => MakeReport(c), accent: true, margin: new Thickness(0)));
+            if (cur.ForkId != null && IsRepo(cur.ForkId)) { var repo = cur.ForkId; actions.Children.Add(Btn("Report on GitHub", () => OpenUrl($"https://github.com/{repo}/issues"))); }
+            if (cur.Kind == "larp") actions.Children.Add(Btn("Try without mods", () => StartPlay(clean: true)));
+            actions.Children.Add(Btn("Dismiss", () => { config.LastCrash = null; SaveConfig(); RenderPage(); }));
+            body.Children.Add(actions);
+            var card = Card($"The game stopped with an error  ·  exit {c.ExitCode}", $"{c.When:ddd MMM d, HH:mm} after {Dur(c.Seconds)}  ·  {c.Build}. The lines below are the warnings and errors closest to the end of the log.", body);
+            card.BorderBrush = new SolidColorBrush(Color.FromArgb(0x88, 0xFF, 0x5A, 0x36));
+            Page.Children.Add(card);
+        }
+
+        /// The Windows user name never leaves this PC in a report.
+        static string Scrub(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            var user = Environment.UserName;
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrEmpty(home)) text = text.Replace(home, @"C:\Users\<user>", StringComparison.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(user) && user.Length > 2) text = Regex.Replace(text, Regex.Escape(user), "<user>", RegexOptions.IgnoreCase);
+            return text;
+        }
+
+        void MakeReport(CrashRec c)
+        {
+            try
+            {
+                var dir = IOPath.Combine(AppContext.BaseDirectory, "reports");
+                Directory.CreateDirectory(dir);
+                var zip = IOPath.Combine(dir, $"ember-report-{DateTime.Now:yyyy-MM-dd_HHmmss}.zip");
+                using (var z = ZipFile.Open(zip, ZipArchiveMode.Create))
+                {
+                    void AddText(string name, string text)
+                    {
+                        var e = z.CreateEntry(name);
+                        using var w = new StreamWriter(e.Open(), new UTF8Encoding(false));
+                        w.Write(Scrub(text));
+                    }
+                    void AddFile(string name, string path)
+                    {
+                        if (path == null || !File.Exists(path)) return;
+                        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                        AddText(name, new StreamReader(fs).ReadToEnd());
+                    }
+                    var info = new StringBuilder();
+                    info.AppendLine($"Ember {SelfUpdate.Current}");
+                    info.AppendLine($"Fork {cur.ForkId} {cur.Tag}, build {c.Build}, {IOPath.GetFileName(cur.Exe)}");
+                    info.AppendLine($"Exit code {c.ExitCode} after {Dur(c.Seconds)} on {c.When:yyyy-MM-dd HH:mm}");
+                    info.AppendLine($"Windows {Environment.OSVersion.Version}, {Environment.ProcessorCount} logical processors");
+                    try
+                    {
+                        using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000");
+                        if (k != null) info.AppendLine($"Graphics {k.GetValue("DriverDesc")} driver {k.GetValue("DriverVersion")}");
+                    }
+                    catch { }
+                    AddText("report.txt", info.ToString());
+                    AddFile("play.log", LogPath);
+                    if (cur.Kind == "larp")
+                    {
+                        var p = Paths;
+                        AddFile("options.ini", p.OptionsIni);
+                        AddFile("settings.ini", p.SettingsIni);
+                        AddFile("system.log", IOPath.Combine(p.Logs, "system.log"));
+                    }
+                    var mods = Mods.List(Mods.DirFor(cur));
+                    AddText("mods.txt", mods.Count == 0 ? "no mods" : string.Join("\n", mods.Select(m => $"{m.Name}  {(m.Enabled ? "on" : "off")}  {m.Size} bytes")));
+                }
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{zip}\"") { UseShellExecute = true });
+                ToastMsg("Report zipped (your Windows user name is removed from it). Attach it to an issue on the fork's GitHub.");
+            }
+            catch (Exception ex) { ToastMsg("Could not make the report: " + ex.Message, false); }
+        }
+
+        /// Ember's own errors: written to crash-reports\ (scrubbed) instead of closing the app silently.
+        public static void LogEmberCrash(Exception ex, string where)
+        {
+            try
+            {
+                var dir = IOPath.Combine(AppContext.BaseDirectory, "crash-reports");
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(IOPath.Combine(dir, $"ember-crash-{DateTime.Now:yyyy-MM-dd_HHmmss}.txt"),
+                    Scrub($"Ember {SelfUpdate.Current}\n{where}\n{DateTime.Now:O}\nWindows {Environment.OSVersion.Version}\n\n{ex}"));
+            }
+            catch { }
+        }
+
+        // ---------------- tray ----------------
+
+        System.Windows.Forms.NotifyIcon tray;
+        bool reallyQuit, trayHintShown;
+
+        void SetupTray()
+        {
+            if (snapshot) return;
+            if (!config.TrayIcon) { tray?.Dispose(); tray = null; return; }
+            if (tray != null) return;
+            System.Drawing.Icon icon = null;
+            try
+            {
+                var res = Application.GetResourceStream(new Uri("pack://application:,,,/ember.ico"));
+                if (res != null) icon = new System.Drawing.Icon(res.Stream, 32, 32);
+            }
+            catch { }
+            tray = new System.Windows.Forms.NotifyIcon { Icon = icon ?? System.Drawing.SystemIcons.Application, Text = "Ember", Visible = true };
+            var menu = new System.Windows.Forms.ContextMenuStrip();
+            menu.Items.Add("Open Ember", null, (s, e) => ShowFromTray());
+            menu.Items.Add("Play", null, (s, e) => { ShowFromTray(); if (!Busy) Play_Click(null, null); });
+            menu.Items.Add("Play without mods", null, (s, e) => { ShowFromTray(); if (!Busy) StartPlay(clean: true); });
+            menu.Items.Add("Stop game", null, (s, e) => { if (Busy) { stoppedByUser = true; try { proc.Kill(true); } catch { } } });
+            menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+            menu.Items.Add("Quit Ember", null, (s, e) => { reallyQuit = true; Close(); });
+            menu.Opening += (s, e) =>
+            {
+                menu.Items[1].Enabled = menu.Items[2].Enabled = cur != null && !Busy && !externalRunning;
+                menu.Items[2].Visible = cur?.Kind == "larp";
+                menu.Items[3].Enabled = Busy;
+                menu.Items[1].Text = cur != null && cur.ForkId != null ? $"Play {ForkName(cur.ForkId)} {cur.Tag}" : "Play";
+            };
+            tray.ContextMenuStrip = menu;
+            tray.MouseClick += (s, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) ShowFromTray(); };
+        }
+
+        void ShowFromTray()
+        {
+            Show();
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Activate();
+        }
+
+        /// With the tray switch on, closing the window keeps Ember running in the tray; otherwise it quits.
+        void OnWindowClosing(object s, System.ComponentModel.CancelEventArgs e)
+        {
+            if (config.TrayIcon && tray != null && !reallyQuit && !snapshot)
+            {
+                e.Cancel = true;
+                Hide();
+                if (!trayHintShown)
+                {
+                    trayHintShown = true;
+                    tray.ShowBalloonTip(3000, "Ember is still running", "It's in the tray. Right-click the icon to play or quit.", System.Windows.Forms.ToolTipIcon.None);
+                }
+                return;
+            }
+            SaveConfig();
+            discord.Dispose();
+            if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; }
+        }
+    }
+
+    public class CrashRec
+    {
+        public string ProfileId { get; set; }
+        public int ExitCode { get; set; }
+        public DateTime When { get; set; }
+        public double Seconds { get; set; }
+        public string Build { get; set; }
+    }
+}

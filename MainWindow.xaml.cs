@@ -131,7 +131,7 @@ namespace Ember
             SourceInitialized += (s, e) => StyleWindow();
             StateChanged += (s, e) => RootGrid.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
             Loaded += async (s, e) => await OnLoaded();
-            Closing += (s, e) => { SaveConfig(); discord.Dispose(); };
+            Closing += OnWindowClosing;
             discord.StatusChanged += () => Dispatcher.BeginInvoke(new Action(() => { if (page == "Settings") RenderPage(); }));
             Hero.SizeChanged += (s, e) => PlaceGlow();
             fire = new FireEffect(FireLayer) { Enabled = config.FireEffect && !snapshot };
@@ -226,6 +226,7 @@ namespace Ember
                 return;
             }
             StartDiscord();
+            SetupTray();
             RenderSelfUpdate();
             _ = CheckSelf(true);
             await LoadPortWatch();
@@ -763,6 +764,7 @@ namespace Ember
             }
 
             var rec = Rec;
+            CrashCard();
             NewerBanner();
             if (cur.Kind == "exe")
             {
@@ -1234,6 +1236,11 @@ namespace Ember
             fireOn.Click += (s, e) => { config.FireEffect = fireOn.IsChecked == true; fire.Enabled = config.FireEffect; SaveConfig(); };
             look.Children.Add(Row("Fire under the cursor", "Embers rise from the cursor over the header. Try it up there.", fireOn));
             Page.Children.Add(Card("Appearance", null, look));
+            var behave = new StackPanel();
+            var trayOn = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = config.TrayIcon };
+            trayOn.Click += (s, e) => { config.TrayIcon = trayOn.IsChecked == true; SaveConfig(); SetupTray(); ToastMsg(config.TrayIcon ? "Closing the window now keeps Ember in the tray" : "Closing the window now quits Ember"); };
+            behave.Children.Add(Row("Keep Ember in the tray", "On: closing the window keeps Ember running in the system tray, with Play, Play without mods, Stop game and Quit on its icon. Off: closing the window quits Ember.", trayOn));
+            Page.Children.Add(Card("Behaviour", null, behave));
 
             // Discord
             var d = new StackPanel();
@@ -1445,6 +1452,7 @@ namespace Ember
 
         readonly Dictionary<string, (ReleaseInfo rel, Asset asset)> modLatest = new Dictionary<string, (ReleaseInfo, Asset)>();
         bool modBusy;
+        readonly Dictionary<string, string> modGone = new Dictionary<string, string>();
 
         void RenderMods()
         {
@@ -1500,6 +1508,8 @@ namespace Ember
             var sub = cur.Kind == "larp" ? "Every .dll and .asi here loads when the game starts. Switch one off to keep it without loading it. New versions of this fork start with these mods." : "%LOCALAPPDATA%\\victory\\mods, shared by every VIctory-style program.";
             Page.Children.Add(Card($"Mods  ·  {mods.Count(m => m.Enabled)} on", sub, list, actions));
 
+            ModProfilesCard(dir);
+
             // Featured
             var feat = new StackPanel();
             var tags = Mods.Tags(dir);
@@ -1509,8 +1519,10 @@ namespace Ember
                 bool have = File.Exists(IOPath.Combine(dir, f.File)) || File.Exists(IOPath.Combine(dir, f.File + ".disabled"));
                 tags.TryGetValue(f.File.ToLowerInvariant(), out var haveTag);
                 modLatest.TryGetValue(f.Repo, out var latest);
-                if (latest.rel == null && !modBusy) _ = LoadModLatest(f);
+                bool gone = modGone.ContainsKey(f.Repo);
+                if (latest.rel == null && !modBusy && !gone) _ = LoadModLatest(f);
                 string state = have ? $"Installed {haveTag ?? ""}".Trim() : "Not installed";
+                if (gone) state += "  ·  no longer available on GitHub (" + modGone[f.Repo] + ")";
                 if (latest.rel != null) state += $"  ·  latest {latest.rel.Tag}";
                 var right = new StackPanel { Orientation = Orientation.Horizontal };
                 right.Children.Add(Btn("GitHub", () => OpenUrl("https://github.com/" + f.Repo), margin: new Thickness(0)));
@@ -1535,7 +1547,7 @@ namespace Ember
         {
             modBusy = true;
             try { modLatest[f.Repo] = await Mods.Latest(f); }
-            catch (Exception ex) { modLatest[f.Repo] = (null, null); ToastMsg($"{f.Name}: {ex.Message}", false); }
+            catch (Exception ex) { modLatest[f.Repo] = (null, null); modGone[f.Repo] = ex.Message; }
             finally { modBusy = false; }
             if (page == "Mods" && modLatest[f.Repo].rel != null) RenderPage();
         }
@@ -2064,11 +2076,14 @@ namespace Ember
                 PlayBtn.IsEnabled = true;
                 StatusText.Text = "RUNNING";
                 StatusDot.Fill = (Brush)FindResource("Accent");
+                PlayCleanLink.Visibility = Visibility.Collapsed;
                 UpdatePresence();
                 return;
             }
             UpdatePresence();
             PerfPill.Visibility = Visibility.Collapsed;
+            PlayCleanLink.Visibility = Visibility.Collapsed;
+            Dispatcher.BeginInvoke(new Action(UpdatePlayCleanLink), System.Windows.Threading.DispatcherPriority.Background);
             PlayText.Text = "PLAY";
             PlayIcon.Data = Geometry.Parse("M0,0 L14,8 L0,16 Z");
             bool gameKind = cur != null && cur.Kind != "custom";
@@ -2084,7 +2099,10 @@ namespace Ember
             if (Busy)
             {
                 if (MessageBox.Show(this, "Stop the game? Unsaved progress is lost.", "Ember", MessageBoxButton.OKCancel) == MessageBoxResult.OK)
+                {
+                    stoppedByUser = true;
                     try { proc.Kill(true); } catch { }
+                }
                 return;
             }
             if (cur == null) return;
@@ -2110,6 +2128,8 @@ namespace Ember
                 }
                 else psi = Launch.ForCustom(cur);
 
+                ApplyCleanRun(psi);
+                if (playClean && cur.Kind == "larp") notes.Add("This run starts without mods; your mods stay as they are.");
                 proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
                 if (log != null)
                 {
@@ -2145,6 +2165,10 @@ namespace Ember
             int code = 0;
             try { code = proc.ExitCode; } catch { }
             var ran = DateTime.Now - started;
+            if (cur != null && code != 0 && !stoppedByUser)
+                config.LastCrash = new CrashRec { ProfileId = cur.Id, ExitCode = code, When = DateTime.Now, Seconds = ran.TotalSeconds, Build = cur.Kind == "larp" ? BuildInfo.Read(cur.Exe).Version : IOPath.GetFileName(cur.Exe) };
+            else if (cur != null && code == 0 && config.LastCrash?.ProfileId == cur.Id) config.LastCrash = null;
+            stoppedByUser = false;
             SessionEnded(code);
             try { if (logWriter != null) lock (logWriter) { logWriter.WriteLine($"scarlet: exit {code} after {ran:hh\\:mm\\:ss}"); logWriter.Dispose(); } } catch { }
             logWriter = null;
