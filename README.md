@@ -55,9 +55,15 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - Your fork's saves at a glance, **Back up now**, and an automatic backup before every Play (newest 15 kept; your own backups are never removed).
 - Restore any backup, import a save zip or folder, or install a community **save pack** (chapter starts, story percentages). Every replace backs up your current saves first and is unpacked safely beside them before swapping.
 
-**Mods**
-- Every `.dll` / `.asi` in a version's `mods` folder with an on/off switch; add or remove mods.
-- **World Smith Trainer VI** installs and updates from its GitHub releases (SHA-256 checked). New versions of a fork start with your mods.
+**Mods for each build**
+- **Mods for this build:** a catalog ([`catalog/mods.json`](catalog/mods.json)) of trainers and mods with the runtimes they work with. Each build only sees what works with it, and only when the mod's latest release has a download for it.
+- One-click **install, update, on/off and remove**, placed exactly as each mod's own installer does, SHA-256 checked. Ember never overwrites larp's own files or your own mods, and refuses mods whose loaders clash.
+- **Mod profiles:** save named sets of mods and switch between them in one click (built-in *Vanilla*).
+- **Play without mods** for one run, leaving your mods as they are. Every `.dll` / `.asi` you add yourself gets an on/off switch too.
+
+**When something goes wrong**
+- After a run that ends with an error: the warnings and errors from the log, **Zip logs for a report** (your Windows user name removed) and a link to the fork's issues.
+- Optional **tray icon** (off by default) with Play, Play without mods, Stop game and Quit.
 
 **Clean uninstall**
 - Removes a version completely, with a clear choice (and sizes) for its shader cache, logs, saves and custom builds. Ember never deletes anything outside its own `forks` folder.
@@ -133,7 +139,7 @@ Ember is free and open source, built and tested on a Radeon PC in spare time. If
 
 - Live data: [PortWatch](https://portwatch-vi.xyz) community reports.
 - Community save packs: the `saves` folder of [isaac-btw/AmericasLauncher](https://github.com/isaac-btw/AmericasLauncher/tree/HEAD/saves).
-- Featured mod: [World Smith Trainer VI](https://github.com/worldsmithh/WorldSmithTrainerVI) by its authors.
+- Mods in the catalog belong to their authors; each entry links to its repository and license.
 - The compatibility layers Ember installs belong to their authors â€” see each fork's repository and license.
 
 ## Disclaimer
