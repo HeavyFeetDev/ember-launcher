@@ -40,6 +40,7 @@ namespace Ember
         public Dictionary<string, bool> ForkAuto { get; set; } = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         public int Schema { get; set; }
         public bool DiscordEnabled { get; set; } = true;
+        public bool SelfAutoUpdate { get; set; } = true;
         public string DiscordAppId { get; set; } = "";
 
         public bool AutoFor(string repo) => repo != null && (!ForkAuto.TryGetValue(repo, out var on) || on);

@@ -9,6 +9,7 @@
   <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/HeavyFeetDev/ember-launcher?label=download&color=FF2E63&style=for-the-badge"></a>
   <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-1a1a24?style=for-the-badge">
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-FF8A2B?style=for-the-badge">
+  <a href="https://buymeacoffee.com/emberlauncher"><img alt="Buy me a coffee" src="https://img.shields.io/badge/buy%20me%20a%20coffee-support%20Ember-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black"></a>
 </p>
 
 ---
@@ -43,6 +44,9 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 
 **Discord**
 - Shows *Playing Ember* with the fork, build and game version you're running and a timer. Detects Discord automatically; the game's name is never shown.
+
+**Updates itself**
+- Ember checks its own GitHub releases, downloads a new version in the background (checked against GitHub's SHA-256) and installs it when it restarts — or right away with *Restart* in the bottom-left corner. Never while you play; can be turned off in Settings.
 
 ## Screenshots
 
@@ -94,6 +98,12 @@ dotnet publish Ember.csproj -c Release -r win-x64 --self-contained true -p:Publi
 ```
 
 Requires the .NET 8 SDK. No NuGet packages.
+
+## Support Ember
+
+Ember is free and open source, built and tested on a Radeon PC in spare time. If it saved you some time, you can [buy me a coffee](https://buymeacoffee.com/emberlauncher) ☕ — it keeps updates coming.
+
+<a href="https://buymeacoffee.com/emberlauncher"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=%E2%98%95&slug=emberlauncher&button_colour=FF5F5F&font_colour=ffffff&font_family=Inter&outline_colour=000000&coffee_colour=FFDD00" alt="Buy me a coffee" height="44"></a>
 
 ## Credits
 

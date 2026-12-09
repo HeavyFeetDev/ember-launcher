@@ -89,6 +89,40 @@
         </ScrollViewer>
 
         <StackPanel Grid.Row="3" Margin="0,12,0,0">
+          <!-- Ember's own version and updates -->
+          <Border x:Name="UpdateRow" CornerRadius="11" Padding="12,9" Margin="0,0,0,8" Cursor="Hand" Background="#121219"
+                  BorderBrush="#1F1F2A" BorderThickness="1" MouseLeftButtonUp="UpdateRow_Click" ToolTip="Ember updates">
+            <StackPanel>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Ellipse x:Name="UpdateDot" Width="7" Height="7" Fill="#3DDC97" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" Margin="9,0,8,0" VerticalAlignment="Center">
+                  <TextBlock x:Name="UpdateText" Text="Ember" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="UpdateSub" Text="Checking for updates…" FontSize="11" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <Border x:Name="UpdateAction" Grid.Column="2" CornerRadius="7" Padding="9,4" Background="{StaticResource AccentGrad}" Visibility="Collapsed" VerticalAlignment="Center">
+                  <TextBlock x:Name="UpdateActionText" Text="Restart" FontSize="11" FontWeight="Bold" Foreground="White"/>
+                </Border>
+              </Grid>
+              <Grid x:Name="UpdateBar" Height="3" Margin="0,8,0,0" Visibility="Collapsed">
+                <Border CornerRadius="1.5" Background="#1E1E29"/>
+                <Border CornerRadius="1.5" Background="{StaticResource AccentGrad}">
+                  <Border.RenderTransform><ScaleTransform x:Name="UpdateBarScale" ScaleX="0"/></Border.RenderTransform>
+                </Border>
+              </Grid>
+            </StackPanel>
+          </Border>
+          <!-- Support -->
+          <Button Click="Coffee_Click" Margin="0,0,0,8" HorizontalAlignment="Stretch" ToolTip="buymeacoffee.com/emberlauncher" Background="#1A1410" BorderBrush="#3A2A18">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="☕" FontFamily="Segoe UI Emoji" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <TextBlock Text="Buy me a coffee" FontWeight="SemiBold" Foreground="#FFD27A" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <Button Content="+  Program profile" Click="NewCustom_Click" HorizontalAlignment="Stretch"/>

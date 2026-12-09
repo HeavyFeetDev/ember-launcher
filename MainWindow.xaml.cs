@@ -140,6 +140,7 @@ namespace Ember
         async Task OnLoaded()
         {
             AnimateGlow();
+            RenderSelfUpdate();
             LiveDot.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.25, TimeSpan.FromSeconds(1.1)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
             Select(config.Profiles.FirstOrDefault(p => p.Id == config.SelectedId) ?? config.Profiles.FirstOrDefault());
             var a = Environment.GetCommandLineArgs();
@@ -196,6 +197,8 @@ namespace Ember
                 return;
             }
             StartDiscord();
+            RenderSelfUpdate();
+            _ = CheckSelf(true);
             await LoadPortWatch();
             await AutoUpdate();
         }
@@ -944,6 +947,116 @@ namespace Ember
             return tb;
         }
 
+        // ---------------- Ember's own updates + support ----------------
+
+        SelfUpdate.Info selfLatest;
+        string selfError;
+        bool selfChecking, selfDownloading;
+        double selfFrac;
+        DateTime selfChecked;
+
+        Version SelfStaged => SelfUpdate.Staged();
+        bool SelfReady => SelfStaged != null && SelfStaged > SelfUpdate.Current;
+        bool SelfAvailable => selfLatest != null && selfLatest.Version > SelfUpdate.Current;
+
+        async Task CheckSelf(bool auto)
+        {
+            if (snapshot || selfChecking || selfDownloading) return;
+            selfChecking = true; RenderSelfUpdate();
+            try
+            {
+                selfLatest = await SelfUpdate.Check();
+                selfChecked = DateTime.Now;
+                selfError = null;
+            }
+            catch (Exception ex) { selfError = ex.Message; }
+            finally { selfChecking = false; }
+            RenderSelfUpdate();
+            if (SelfAvailable && !SelfReady && (config.SelfAutoUpdate || !auto)) await DownloadSelf();
+        }
+
+        async Task DownloadSelf()
+        {
+            if (selfDownloading || selfLatest == null || !SelfUpdate.Supported) { if (!SelfUpdate.Supported) { selfError = "This copy of Ember is a development build; it does not update itself."; RenderSelfUpdate(); } return; }
+            selfDownloading = true; selfFrac = 0; selfError = null; RenderSelfUpdate();
+            var progress = new Progress<double>(f => { selfFrac = f; UpdateBarScale.ScaleX = f; UpdateSub.Text = $"Downloading {selfLatest.Tag} · {f:P0}"; });
+            try
+            {
+                await Task.Run(() => SelfUpdate.Download(selfLatest, progress, System.Threading.CancellationToken.None));
+                ToastMsg($"Ember {selfLatest.Tag} is ready. Restart Ember (bottom left) or it updates the next time it starts.");
+            }
+            catch (Exception ex) { selfError = "Update download failed: " + ex.Message; }
+            finally { selfDownloading = false; RenderSelfUpdate(); if (page == "Settings") RenderPage(); }
+        }
+
+        void RenderSelfUpdate()
+        {
+            var cur = $"Ember v{SelfUpdate.Current}";
+            UpdateText.Text = cur;
+            UpdateBar.Visibility = selfDownloading ? Visibility.Visible : Visibility.Collapsed;
+            UpdateAction.Visibility = Visibility.Collapsed;
+            string green = "#3DDC97", orange = "#FF8A2B", grey = "#8E8EA3";
+            string dot = green;
+            if (SelfReady)
+            {
+                UpdateSub.Text = $"v{SelfStaged} ready to install";
+                UpdateActionText.Text = "Restart";
+                UpdateAction.Visibility = Visibility.Visible;
+                dot = orange;
+            }
+            else if (selfDownloading) { UpdateSub.Text = $"Downloading {selfLatest?.Tag} · {selfFrac:P0}"; dot = orange; }
+            else if (selfChecking) { UpdateSub.Text = "Checking for updates…"; dot = grey; }
+            else if (selfError != null) { UpdateSub.Text = "Update check failed"; dot = grey; UpdateRow.ToolTip = selfError; }
+            else if (SelfAvailable)
+            {
+                UpdateSub.Text = $"{selfLatest.Tag} available";
+                UpdateActionText.Text = "Update";
+                UpdateAction.Visibility = Visibility.Visible;
+                dot = orange;
+            }
+            else UpdateSub.Text = selfChecked == default ? "Up to date" : $"Up to date · checked {Ago(selfChecked)}";
+            UpdateDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dot));
+        }
+
+        void UpdateRow_Click(object s, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (SelfReady) RestartToUpdate();
+            else if (SelfAvailable && !selfDownloading) _ = DownloadSelf();
+            else if (!selfChecking && !selfDownloading) _ = CheckSelf(false);
+        }
+
+        void RestartToUpdate()
+        {
+            if (Busy) { ToastMsg("Ember updates after you close the game (or the next time it starts).", false); return; }
+            SaveConfig();
+            discord.Dispose();
+            if (SelfUpdate.ApplyStaged("")) Application.Current.Shutdown();
+            else ToastMsg("The update could not be applied now; it is tried again at the next start.", false);
+        }
+
+        void Coffee_Click(object s, RoutedEventArgs e) => OpenUrl(SelfUpdate.Support);
+
+        void SelfUpdateCard()
+        {
+            var b = new StackPanel();
+            var auto = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = config.SelfAutoUpdate };
+            auto.Click += (s, e) => { config.SelfAutoUpdate = auto.IsChecked == true; SaveConfig(); if (config.SelfAutoUpdate) _ = CheckSelf(true); };
+            b.Children.Add(Row("Update Ember automatically", "New releases from GitHub download in the background (checked against GitHub's SHA-256) and install when Ember restarts. Never while you play.", auto));
+            string state = SelfReady ? $"v{SelfStaged} downloaded · restart to install" : selfDownloading ? $"downloading {selfLatest?.Tag}" : SelfAvailable ? $"{selfLatest.Tag} available" : selfError != null ? "check failed" : "up to date";
+            var actions = new StackPanel { Orientation = Orientation.Horizontal };
+            if (SelfReady) actions.Children.Add(Btn("Restart to update", RestartToUpdate, accent: true, margin: new Thickness(0)));
+            else if (SelfAvailable) actions.Children.Add(Btn($"Download {selfLatest.Tag}", () => _ = DownloadSelf(), accent: true, margin: new Thickness(0)));
+            else actions.Children.Add(Btn("Check now", () => _ = CheckSelf(false), margin: new Thickness(0)));
+            if (selfLatest?.HtmlUrl != null) { var u = selfLatest.HtmlUrl; actions.Children.Add(Btn("Release notes", () => OpenUrl(u))); }
+            b.Children.Add(Row($"Version {SelfUpdate.Current}", state + (selfError != null ? $" ({selfError})" : ""), actions));
+            Page.Children.Add(Card("Ember updates", $"From github.com/{SelfUpdate.Repo}", b));
+
+            var sup = new StackPanel();
+            sup.Children.Add(Row("Support Ember", "Ember is free and open source. If it saved you time, a coffee keeps it going.", Btn("☕  Buy me a coffee", () => OpenUrl(SelfUpdate.Support), accent: true, margin: new Thickness(0))));
+            sup.Children.Add(Row("Source code", $"github.com/{SelfUpdate.Repo} · GPL-3.0", Btn("Open GitHub", () => OpenUrl("https://github.com/" + SelfUpdate.Repo), margin: new Thickness(0))));
+            Page.Children.Add(Card("About", null, sup));
+        }
+
         // ---------------- Settings + Discord ----------------
 
         void Settings_Click(object s, RoutedEventArgs e)
@@ -1044,6 +1157,7 @@ namespace Ember
             var g = new StackPanel();
             g.Children.Add(Row("Game folder", "Where game_scarlett_master.exe is. Used by every installed version.", gameRow));
             Page.Children.Add(Card("Game", null, g));
+            SelfUpdateCard();
         }
 
         // ---------------- modal + full uninstall ----------------
@@ -1659,6 +1773,7 @@ namespace Ember
             if (page == "Log" && FollowLog.IsChecked == true) LoadLog(false);
             if (tick % 3 == 0 && page == "Settings" && DiscordPresence.DiscordRunning() != lastDiscordRunning) { RenderHero(); RenderPage(); }
             if (tick % 60 == 0) _ = LoadPortWatch();
+            if (tick % 21600 == 0) _ = CheckSelf(true);    // Ember itself: every 6 hours
             if (tick % 1800 == 0) _ = AutoUpdate();
         }
 
