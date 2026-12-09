@@ -25,6 +25,46 @@ namespace Ember
                 Shutdown();
                 return;
             }
+            // Ember.exe --library-test <dir>: exercises saves and mods in a scratch folder, reports, quits.
+            if (e.Args.FirstOrDefault() == "--library-test" && e.Args.Length > 1)
+            {
+                var d = e.Args[1]; var log = Path.Combine(d, "library-test.log");
+                void L(string m) => File.AppendAllText(log, m + Environment.NewLine);
+                try
+                {
+                    var data = Path.Combine(d, "data"); var saves = Path.Combine(data, "7952987A", "saves");
+                    Directory.CreateDirectory(Path.Combine(saves, "slot1")); File.WriteAllText(Path.Combine(saves, "slot1", "a.sav"), "one"); File.WriteAllText(Path.Combine(saves, "b.sav"), "two");
+                    Directory.CreateDirectory(Path.Combine(data, "OTHER", "saves"));
+                    L("find ok: " + (Saves.Find(data) == saves));
+                    var zip = Saves.Backup(saves, Path.Combine(d, "backups"), "manual", false);
+                    L("backup: " + Path.GetFileName(zip));
+                    File.WriteAllText(Path.Combine(saves, "b.sav"), "changed"); File.WriteAllText(Path.Combine(saves, "c.sav"), "new");
+                    var n = Saves.Restore(zip, saves);
+                    L($"restore files={n} b={File.ReadAllText(Path.Combine(saves, "b.sav"))} c-gone={!File.Exists(Path.Combine(saves, "c.sav"))} slot={File.Exists(Path.Combine(saves, "slot1", "a.sav"))}");
+                    var bad = Path.Combine(d, "bad.zip"); using (var z = System.IO.Compression.ZipFile.Open(bad, System.IO.Compression.ZipArchiveMode.Create)) z.CreateEntry("saves/../../evil.txt");
+                    try { Saves.Restore(bad, saves); L("unsafe zip: NOT REJECTED"); } catch (Exception ex) { L("unsafe zip rejected: " + ex.Message + " saves intact=" + File.Exists(Path.Combine(saves, "b.sav"))); }
+                    for (int i = 0; i < 17; i++) { Saves.Backup(saves, Path.Combine(d, "backups"), null, true); System.Threading.Thread.Sleep(1100); }
+                    L($"auto pruned to {Saves.List(Path.Combine(d, "backups")).Count(b => b.Auto)} (keep {Saves.KeepAuto}), manual kept={Saves.List(Path.Combine(d, "backups")).Any(b => !b.Auto)}");
+                    var packs = await Saves.Packs();
+                    L($"packs {packs.Count}: " + string.Join(" | ", packs.Select(p => p.Name)));
+                    var pack = packs.OrderBy(p => p.Size).First();
+                    var pf = await Saves.Download(pack);
+                    L($"pack '{pack.Name}' downloaded {new FileInfo(pf).Length} bytes (listed {pack.Size}), restore files={Saves.Restore(pf, saves)}");
+                    var pct = packs.FirstOrDefault(p => p.Name.StartsWith("%"));
+                    if (pct != null) { var f2 = await Saves.Download(pct); L($"'%' name pack downloads: {new FileInfo(f2).Length == pct.Size}"); }
+                    var mods = Path.Combine(d, "mods"); var ws = Mods.Featured[0];
+                    var (rel, asset) = await Mods.Latest(ws);
+                    L($"worldsmith latest {rel?.Tag} asset={asset?.Name} sha={(asset?.Sha256 != null)}");
+                    await Mods.Install(ws, rel, asset, mods);
+                    var m = Mods.List(mods).Single(); L($"installed {m.Name} {m.Size} enabled={m.Enabled} tag={Mods.Tags(mods)["worldsmith.dll"]}");
+                    Mods.SetEnabled(m, false); L("disabled -> " + string.Join(",", Directory.GetFiles(mods).Select(Path.GetFileName)));
+                    Mods.SetEnabled(Mods.List(mods).Single(), true); L("enabled -> " + string.Join(",", Directory.GetFiles(mods).Select(Path.GetFileName)));
+                    Mods.Remove(ws, mods); L("removed -> " + string.Join(",", Directory.GetFiles(mods).Select(Path.GetFileName)));
+                }
+                catch (Exception ex) { L("FAIL " + ex); }
+                Shutdown();
+                return;
+            }
             bool tool = e.Args.Any(a => a == "--snapshot" || a == "--install" || a == "--uninstall")
                         && Environment.GetEnvironmentVariable("EMBER_UPDATE_TEST") != "1";
             if (!tool)

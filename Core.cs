@@ -41,6 +41,7 @@ namespace Ember
         public int Schema { get; set; }
         public bool DiscordEnabled { get; set; } = true;
         public bool SelfAutoUpdate { get; set; } = true;
+        public bool AutoBackupSaves { get; set; } = true;
         public string DiscordAppId { get; set; } = "";
 
         public bool AutoFor(string repo) => repo != null && (!ForkAuto.TryGetValue(repo, out var on) || on);

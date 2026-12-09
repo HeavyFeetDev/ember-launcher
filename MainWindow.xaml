@@ -266,6 +266,8 @@
           <RadioButton x:Name="NavBuilds" Content="Builds" Style="{StaticResource NavPill}" GroupName="nav" IsChecked="True" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavGraphics" Content="Graphics" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavRunner" Content="Runner" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
+          <RadioButton x:Name="NavSaves" Content="Saves" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
+          <RadioButton x:Name="NavMods" Content="Mods" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavProfile" Content="Profile" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavLog" Content="Log" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
         </StackPanel>

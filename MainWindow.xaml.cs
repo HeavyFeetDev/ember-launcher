@@ -179,7 +179,7 @@ namespace Ember
             }
             var i = Array.IndexOf(a, "--tab");
             if (i >= 0 && i + 1 < a.Length)
-                foreach (var rb in new[] { NavBuilds, NavGraphics, NavRunner, NavProfile, NavLog })
+                foreach (var rb in new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavLog })
                     if (string.Equals(PageName(rb), a[i + 1], StringComparison.OrdinalIgnoreCase)) rb.IsChecked = true;
             if (i >= 0 && i + 1 < a.Length && a[i + 1].Equals("Discover", StringComparison.OrdinalIgnoreCase)) ShowDiscover();
             if (i >= 0 && i + 1 < a.Length && a[i + 1].Equals("Settings", StringComparison.OrdinalIgnoreCase)) Settings_Click(null, null);
@@ -507,6 +507,8 @@ namespace Ember
                 case "Graphics": RenderGraphics(); break;
                 case "Runner": RenderRunner(); break;
                 case "Profile": RenderProfile(); break;
+                case "Saves": RenderSaves(); break;
+                case "Mods": RenderMods(); break;
                 case "Log": LoadLog(true); break;
             }
         }
@@ -1160,6 +1162,294 @@ namespace Ember
             SelfUpdateCard();
         }
 
+        // ---------------- Saves ----------------
+
+        List<SavePack> packs;
+        string packsError;
+        bool packsLoading, savesBusy;
+
+        string SavesFolder => cur == null || cur.Kind == "custom" ? null : Saves.Find(Saves.DataDir(cur));
+
+        /// The saves folder to write into: the one in use, else data\<title>\saves when the game made a title
+        /// folder but no saves yet. Null when the game has never run (no title folder).
+        string SavesTarget()
+        {
+            var found = SavesFolder;
+            if (found != null) return found;
+            var data = Saves.DataDir(cur);
+            if (!Directory.Exists(data)) return null;
+            var title = Directory.GetDirectories(data).OrderByDescending(Directory.GetLastWriteTimeUtc).FirstOrDefault();
+            return title == null ? null : IOPath.Combine(title, "saves");
+        }
+
+        void RenderSaves()
+        {
+            if (cur.Kind == "custom") { Page.Children.Add(Empty("Saves", "Program profiles have no saves Ember knows about.")); return; }
+            var saves = SavesFolder;
+            var backupDir = Saves.BackupDir(cur);
+            var (files, bytes, newest) = Saves.Stats(saves);
+            if (cur.Kind == "exe") Page.Children.Add(Banner("VIctory-style programs keep saves in %LOCALAPPDATA%\\victory, shared by every program of that kind.", "#2EC5FF"));
+            if (LarpRunning()) Page.Children.Add(Banner("The game is running: restoring or installing saves waits until it is closed. Backups work any time."));
+
+            var body = new StackPanel();
+            var where = saves ?? "No saves yet: start the game once and it creates its saves folder.";
+            var stats = saves == null ? "" : files == 0 ? "Empty" : $"{files} files  ·  {Size(bytes)}  ·  last saved {newest:MMM d, HH:mm}";
+            var actions = new StackPanel { Orientation = Orientation.Horizontal };
+            actions.Children.Add(Btn("Back up now", () => BackupSaves(null, false), accent: true, margin: new Thickness(0)));
+            actions.Children.Add(Btn("Import…", ImportSaves));
+            actions.Children.Add(Btn("Open folder", () => OpenFolder(saves ?? Saves.DataDir(cur))));
+            body.Children.Add(Row(stats.Length > 0 ? stats : "Saves folder", where, actions));
+            var auto = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = config.AutoBackupSaves };
+            auto.Click += (s, e) => { config.AutoBackupSaves = auto.IsChecked == true; SaveConfig(); };
+            body.Children.Add(Row("Back up before every Play", $"A quick zip of your saves each time you press Play. The newest {Saves.KeepAuto} automatic backups are kept; your own backups are never removed.", auto));
+            Page.Children.Add(Card("Saves", cur.Kind == "larp" ? $"Shared by every {ForkName(cur.ForkId)} version." : null, body));
+
+            // Backups
+            var list = new StackPanel();
+            var backups = Saves.List(backupDir);
+            foreach (var b in backups.Take(30))
+            {
+                var g = new Grid { MinHeight = 50 };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 8, 12, 8) };
+                var t = new StackPanel { Orientation = Orientation.Horizontal };
+                t.Children.Add(new TextBlock { Text = b.When.ToString("ddd MMM d, HH:mm"), FontSize = 13.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 10, 0) });
+                if (b.Auto) t.Children.Add(Pill("AUTO", "#8E8EA3", "Made automatically before Play"));
+                var label = System.Text.RegularExpressions.Regex.Replace(b.Name, @"^(auto-)?\d{4}-\d{2}-\d{2}_\d{6}-?", "").Replace('_', ' ');
+                if (label.Length > 0) t.Children.Add(Pill(label.ToUpperInvariant(), "#FF8A2B"));
+                left.Children.Add(t);
+                left.Children.Add(new TextBlock { Text = $"{Size(b.Size)}  ·  {Ago(b.When)}", FontSize = 12, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 3, 0, 0) });
+                g.Children.Add(left);
+                var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                var bb = b;
+                right.Children.Add(Btn("Restore", async () => await RestoreSaves(bb.Path, $"the backup from {bb.When:MMM d, HH:mm}"), margin: new Thickness(0)));
+                var del = Btn("Delete", async () =>
+                {
+                    if (!await ShowModal("Delete this backup?", $"{bb.When:ddd MMM d, HH:mm} · {Size(bb.Size)}. This cannot be undone.", null, "Delete", true)) return;
+                    try { File.Delete(bb.Path); } catch (Exception ex) { ToastMsg(ex.Message, false); }
+                    RenderPage();
+                });
+                Danger(del);
+                right.Children.Add(del);
+                Grid.SetColumn(right, 1);
+                g.Children.Add(right);
+                list.Children.Add(new Border { BorderBrush = (Brush)FindResource("StrokeSoft"), BorderThickness = new Thickness(0, 1, 0, 0), Child = g });
+            }
+            if (backups.Count == 0) list.Children.Add(new TextBlock { Text = "No backups yet.", FontSize = 12.5, Foreground = (Brush)FindResource("Muted") });
+            Page.Children.Add(Card("Backups", $"{backups.Count} backup(s)  ·  {Size(backups.Sum(b => b.Size))}", list, Btn("Open backups", () => { Directory.CreateDirectory(backupDir); OpenFolder(backupDir); }, margin: new Thickness(0))));
+
+            // Save packs
+            var packBox = new StackPanel();
+            if (packs == null)
+            {
+                packBox.Children.Add(new TextBlock { Text = packsError != null ? "Could not load save packs: " + packsError : "Loading save packs…", FontSize = 12.5, Foreground = (Brush)FindResource("Muted") });
+                if (!packsLoading && packsError == null) _ = LoadPacks();
+            }
+            else foreach (var p in packs)
+                {
+                    var g = new Grid { MinHeight = 46 };
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 7, 12, 7) };
+                    left.Children.Add(new TextBlock { Text = p.Name, FontSize = 13.5, FontWeight = FontWeights.SemiBold });
+                    left.Children.Add(new TextBlock { Text = Size(p.Size), FontSize = 12, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 2, 0, 0) });
+                    g.Children.Add(left);
+                    var pp = p;
+                    var install = Btn("Install", async () => await InstallPack(pp), accent: true, margin: new Thickness(0));
+                    install.IsEnabled = !savesBusy;
+                    install.VerticalAlignment = VerticalAlignment.Center;
+                    Grid.SetColumn(install, 1);
+                    g.Children.Add(install);
+                    packBox.Children.Add(new Border { BorderBrush = (Brush)FindResource("StrokeSoft"), BorderThickness = new Thickness(0, 1, 0, 0), Child = g });
+                }
+            var src = Btn("Source", () => OpenUrl($"https://github.com/{Saves.PacksRepo}/tree/HEAD/saves"), margin: new Thickness(0));
+            Page.Children.Add(Card("Save packs", $"Community saves from github.com/{Saves.PacksRepo}. Installing one backs up your current saves first, so Restore always brings them back.", packBox, src));
+        }
+
+        async Task LoadPacks()
+        {
+            packsLoading = true;
+            try { packs = await Saves.Packs(); packsError = null; }
+            catch (Exception ex) { packsError = ex.Message; }
+            finally { packsLoading = false; }
+            if (page == "Saves") RenderPage();
+        }
+
+        string BackupSaves(string label, bool auto, bool quiet = false)
+        {
+            try
+            {
+                var zip = Saves.Backup(SavesFolder, Saves.BackupDir(cur), label, auto);
+                if (!quiet) ToastMsg(zip == null ? "There are no saves to back up yet" : "Saves backed up", zip != null);
+                if (page == "Saves" && !quiet) RenderPage();
+                return zip;
+            }
+            catch (Exception ex) { if (!quiet) ToastMsg("Backup failed: " + ex.Message, false); return null; }
+        }
+
+        async Task<bool> ReplaceSaves(string zip, string what)
+        {
+            if (LarpRunning()) { ToastMsg("Close the game first: it would overwrite the saves when it saves next.", false); return false; }
+            var target = SavesTarget();
+            if (target == null) { ToastMsg("Start the game once first, so it creates its saves folder.", false); return false; }
+            savesBusy = true;
+            try
+            {
+                BackupSaves("before-" + what, false, quiet: true);
+                var n = await Task.Run(() => Saves.Restore(zip, target));
+                ToastMsg($"Installed {what} ({n} files). Your previous saves are in Backups.");
+                return true;
+            }
+            catch (Exception ex) { ToastMsg("Nothing was changed: " + ex.Message, false); return false; }
+            finally { savesBusy = false; if (page == "Saves") RenderPage(); }
+        }
+
+        async Task RestoreSaves(string zip, string what)
+        {
+            if (!await ShowModal("Restore these saves?", $"Your current saves are replaced by {what}. They are backed up first, so you can switch back from Backups.", null, "Restore", true)) return;
+            await ReplaceSaves(zip, "restore");
+        }
+
+        async Task InstallPack(SavePack p)
+        {
+            if (!await ShowModal($"Install \"{p.Name}\"?", "Your current saves are replaced by this save pack. They are backed up first, so Restore in Backups brings them back.", null, "Install", true)) return;
+            savesBusy = true; RenderPage();
+            string file = null;
+            try
+            {
+                ToastMsg($"Downloading {p.Name}…");
+                file = await Saves.Download(p);
+                savesBusy = false;
+                await ReplaceSaves(file, p.Name);
+            }
+            catch (Exception ex) { ToastMsg("Download failed: " + ex.Message, false); }
+            finally { savesBusy = false; if (file != null) try { File.Delete(file); } catch { } if (page == "Saves") RenderPage(); }
+        }
+
+        async void ImportSaves()
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog { Title = "A save zip (Cancel to pick a saves folder instead)", Filter = "Save zip (*.zip)|*.zip" };
+            string zip = null; bool temp = false;
+            if (dlg.ShowDialog(this) == true) zip = dlg.FileName;
+            else
+            {
+                var fd = new Microsoft.Win32.OpenFolderDialog { Title = "A saves folder to import" };
+                if (fd.ShowDialog(this) != true) return;
+                zip = Saves.ZipFolder(fd.FolderName); temp = true;
+            }
+            if (await ShowModal("Import these saves?", $"{IOPath.GetFileName(zip.TrimEnd('\\'))} replaces your current saves. They are backed up first.", null, "Import", true))
+                await ReplaceSaves(zip, "import");
+            if (temp) try { File.Delete(zip); } catch { }
+        }
+
+        // ---------------- Mods ----------------
+
+        readonly Dictionary<string, (ReleaseInfo rel, Asset asset)> modLatest = new Dictionary<string, (ReleaseInfo, Asset)>();
+        bool modBusy;
+
+        void RenderMods()
+        {
+            if (cur.Kind == "custom") { Page.Children.Add(Empty("Mods", "Program profiles have no mods folder Ember knows about.")); return; }
+            var dir = Mods.DirFor(cur);
+            if (LarpRunning()) Page.Children.Add(Banner("The game is running: mods are loaded at start, so changes apply next time."));
+            var global = Mods.List(Mods.GlobalLarpDir);
+            if (cur.Kind == "larp" && global.Count > 0)
+                Page.Children.Add(Banner($"{global.Count} mod(s) in %LOCALAPPDATA%\\larp\\mods are also loaded, by every larp on this PC.", "#FF8A2B", Btn("Open", () => OpenFolder(Mods.GlobalLarpDir))));
+
+            // Installed
+            var list = new StackPanel();
+            var mods = Mods.List(dir);
+            foreach (var m in mods)
+            {
+                var mm = m;
+                var g = new Grid { MinHeight = 50 };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var sw = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = m.Enabled, VerticalAlignment = VerticalAlignment.Center, ToolTip = "On: loaded at the next start" };
+                sw.Click += (s, e) => { try { Mods.SetEnabled(mm, sw.IsChecked == true); ToastMsg($"{mm.Name} {(sw.IsChecked == true ? "on" : "off")}"); } catch (Exception ex) { ToastMsg(ex.Message, false); } RenderPage(); };
+                g.Children.Add(sw);
+                var mid = new StackPanel { Margin = new Thickness(14, 8, 12, 8), VerticalAlignment = VerticalAlignment.Center };
+                mid.Children.Add(new TextBlock { Text = m.Name, FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = m.Enabled ? (Brush)FindResource("Text") : (Brush)FindResource("Muted") });
+                var tag = Mods.Tags(dir).TryGetValue(m.Name.ToLowerInvariant(), out var tg) ? $"  ·  {tg}" : "";
+                mid.Children.Add(new TextBlock { Text = $"{Size(m.Size)}  ·  {m.Modified:MMM d, HH:mm}{tag}{(m.Enabled ? "" : "  ·  off")}", FontSize = 12, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 2, 0, 0) });
+                Grid.SetColumn(mid, 1);
+                g.Children.Add(mid);
+                var del = Btn("Remove", async () =>
+                {
+                    if (!await ShowModal($"Remove {mm.Name}?", "The file is deleted from this version's mods folder.", null, "Remove", true)) return;
+                    try { File.Delete(mm.Path); } catch (Exception ex) { ToastMsg(ex.Message, false); }
+                    RenderPage();
+                }, margin: new Thickness(0));
+                Danger(del);
+                del.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(del, 2);
+                g.Children.Add(del);
+                list.Children.Add(new Border { BorderBrush = (Brush)FindResource("StrokeSoft"), BorderThickness = new Thickness(0, 1, 0, 0), Child = g });
+            }
+            if (mods.Count == 0) list.Children.Add(new TextBlock { Text = "No mods yet. Add a .dll or .asi mod, or install a featured one below.", FontSize = 12.5, Foreground = (Brush)FindResource("Muted") });
+            var actions = new StackPanel { Orientation = Orientation.Horizontal };
+            actions.Children.Add(Btn("Add mod file…", () =>
+            {
+                var dlg = new Microsoft.Win32.OpenFileDialog { Title = "A mod (.dll or .asi)", Filter = "Mods (*.dll;*.asi)|*.dll;*.asi", Multiselect = true };
+                if (dlg.ShowDialog(this) != true) return;
+                foreach (var f in dlg.FileNames) try { Mods.Add(dir, f); } catch (Exception ex) { ToastMsg(ex.Message, false); }
+                ToastMsg($"Added {dlg.FileNames.Length} mod(s)");
+                RenderPage();
+            }, accent: true, margin: new Thickness(0)));
+            actions.Children.Add(Btn("Open folder", () => { Directory.CreateDirectory(dir); OpenFolder(dir); }));
+            var sub = cur.Kind == "larp" ? "Every .dll and .asi here loads when the game starts. Switch one off to keep it without loading it. New versions of this fork start with these mods." : "%LOCALAPPDATA%\\victory\\mods, shared by every VIctory-style program.";
+            Page.Children.Add(Card($"Mods  ·  {mods.Count(m => m.Enabled)} on", sub, list, actions));
+
+            // Featured
+            var feat = new StackPanel();
+            var tags = Mods.Tags(dir);
+            foreach (var fm in Mods.Featured)
+            {
+                var f = fm;
+                bool have = File.Exists(IOPath.Combine(dir, f.File)) || File.Exists(IOPath.Combine(dir, f.File + ".disabled"));
+                tags.TryGetValue(f.File.ToLowerInvariant(), out var haveTag);
+                modLatest.TryGetValue(f.Repo, out var latest);
+                if (latest.rel == null && !modBusy) _ = LoadModLatest(f);
+                string state = have ? $"Installed {haveTag ?? ""}".Trim() : "Not installed";
+                if (latest.rel != null) state += $"  ·  latest {latest.rel.Tag}";
+                var right = new StackPanel { Orientation = Orientation.Horizontal };
+                right.Children.Add(Btn("GitHub", () => OpenUrl("https://github.com/" + f.Repo), margin: new Thickness(0)));
+                if (latest.rel != null && (!have || haveTag != latest.rel.Tag))
+                {
+                    var b = Btn(have ? $"Update to {latest.rel.Tag}" : "Install", async () => await InstallFeatured(f, latest.rel, latest.asset, dir), accent: true);
+                    b.IsEnabled = !modBusy;
+                    right.Children.Add(b);
+                }
+                if (have)
+                {
+                    var r = Btn("Remove", () => { try { Mods.Remove(f, dir); ToastMsg($"{f.Name} removed"); } catch (Exception ex) { ToastMsg(ex.Message, false); } RenderPage(); });
+                    Danger(r);
+                    right.Children.Add(r);
+                }
+                feat.Children.Add(Row(f.Name, $"{f.About}  {state}.", right));
+            }
+            Page.Children.Add(Card("Featured mods", "Installed from each mod's own GitHub releases and checked against GitHub's SHA-256.", feat));
+        }
+
+        async Task LoadModLatest(FeaturedMod f)
+        {
+            modBusy = true;
+            try { modLatest[f.Repo] = await Mods.Latest(f); }
+            catch (Exception ex) { modLatest[f.Repo] = (null, null); ToastMsg($"{f.Name}: {ex.Message}", false); }
+            finally { modBusy = false; }
+            if (page == "Mods" && modLatest[f.Repo].rel != null) RenderPage();
+        }
+
+        async Task InstallFeatured(FeaturedMod f, ReleaseInfo rel, Asset asset, string dir)
+        {
+            modBusy = true; RenderPage();
+            try { await Mods.Install(f, rel, asset, dir); ToastMsg($"{f.Name} {rel.Tag} installed; it loads at the next start."); }
+            catch (Exception ex) { ToastMsg($"{f.Name}: {ex.Message}", false); }
+            finally { modBusy = false; RenderPage(); }
+        }
+
         // ---------------- modal + full uninstall ----------------
 
         TaskCompletionSource<bool> modalDone;
@@ -1337,7 +1627,7 @@ namespace Ember
         void LeaveDiscover()
         {
             if (page != "Discover" && page != "Settings") return;
-            var rb = new[] { NavBuilds, NavGraphics, NavRunner, NavProfile, NavLog }.FirstOrDefault(r => r.IsChecked == true) ?? NavBuilds;
+            var rb = new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavLog }.FirstOrDefault(r => r.IsChecked == true) ?? NavBuilds;
             page = PageName(rb);
         }
 
@@ -1698,6 +1988,7 @@ namespace Ember
                 return;
             }
             if (cur == null) return;
+            if (config.AutoBackupSaves && cur.Kind != "custom") BackupSaves(null, true, quiet: true);
             try
             {
                 var notes = new List<string>();

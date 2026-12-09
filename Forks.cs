@@ -347,6 +347,7 @@ namespace Ember
                 File.Copy(Path.Combine(previous.Dir, "options.ini"), ini, true);
             }
             PatchLaunchHdr(Path.Combine(dir, "bin", "launch.ps1"));
+            if (previous != null) Mods.CarryOver(previous.Dir, dir);
             if (!string.IsNullOrWhiteSpace(gameDir)) File.WriteAllText(Path.Combine(dir, "game-dir.txt"), gameDir + "\r\n", new UTF8Encoding(false));
         }
 
