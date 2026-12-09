@@ -25,6 +25,27 @@ namespace Ember
                 Shutdown();
                 return;
             }
+            // Ember.exe --prepare-caches: set up each installed build's cache folder now and report.
+            if (e.Args.FirstOrDefault() == "--prepare-caches")
+            {
+                var log = Path.Combine(AppContext.BaseDirectory, "install.log");
+                try
+                {
+                    foreach (var rec in Store.Installed().Where(r => r.Kind == "larp"))
+                    {
+                        var p = RunnerPaths.For(rec.Dir);
+                        foreach (var exe in Directory.GetFiles(p.Bin, "larp*.exe"))
+                        {
+                            var dir = BuildCache.Prepare(p, exe, null);
+                            File.AppendAllText(log, $"{Path.GetFileName(exe)} -> {Path.GetFileName(dir)} ready={BuildCache.Ready(p, exe)} links={string.Join(",", Directory.GetDirectories(dir).Where(d => (File.GetAttributes(d) & FileAttributes.ReparsePoint) != 0).Select(Path.GetFileName))}{Environment.NewLine}");
+                        }
+                        File.AppendAllText(log, "cache root now: " + string.Join(", ", Directory.GetFileSystemEntries(p.CacheDir).Select(Path.GetFileName)) + Environment.NewLine);
+                    }
+                }
+                catch (Exception ex) { File.AppendAllText(log, "FAIL " + ex.Message + Environment.NewLine); }
+                Shutdown();
+                return;
+            }
             // Ember.exe --gpu-test <pid>: the dedicated video memory of a process, as the live pill reads it.
             if (e.Args.FirstOrDefault() == "--gpu-test" && e.Args.Length > 1)
             {
