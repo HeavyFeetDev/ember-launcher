@@ -39,6 +39,18 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - **Runner**: the larp `options.ini` (HDR, paper white, wave lanes, pipeline wait, Anti-Lag 2, game TAA, frame generationâ€¦), limited to the options that version understands.
 - **Profile**: console (Series X/S), skip intro, extra arguments and environment variables per version.
 
+**Built to feel premium**
+- A splash where the Ember mark ignites, frosted-glass window (Acrylic or Mica), fire that follows your cursor over the header, and an ember burst when you press Play.
+- Each fork has its own header colours, with a soft light sweep; the Outfit display font; pages slide in card by card.
+
+**Knows how you play**
+- **Continue playing** on Discover: your last version, session length and latest save, one click to jump back in.
+- **Your sessions** per version: time played, longest session, crash-free streak, recent sessions.
+- **Live performance** while you play: fps (colour-coded), frame time, VRAM and RAM, right under the Play button.
+
+**A cache per build**
+- Every build, official or custom, keeps its own shader and pipeline cache, so switching builds never rebuilds shaders again; the game's streamed data stays shared. Each build shows **SHADERS READY** or **FIRST START BUILDS SHADERS**.
+
 **Saves**
 - Your fork's saves at a glance, **Back up now**, and an automatic backup before every Play (newest 15 kept; your own backups are never removed).
 - Restore any backup, import a save zip or folder, or install a community **save pack** (chapter starts, story percentages). Every replace backs up your current saves first and is unpacked safely beside them before swapping.
@@ -57,6 +69,8 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - Ember checks its own GitHub releases, downloads a new version in the background (checked against GitHub's SHA-256) and installs it when it restarts — or right away with *Restart* in the bottom-left corner. Never while you play; can be turned off in Settings.
 
 ## Screenshots
+
+<p align="center"><img src="assets/screenshots/splash.png" alt="Ember splash" width="70%"></p>
 
 | Library & builds | Discover |
 |---|---|
