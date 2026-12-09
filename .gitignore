@@ -13,3 +13,8 @@ scarlet.json
 scarlet*.json.bak
 *.log
 ptest/
+
+# your own data, never in the repo
+old-launcher-saves/
+reports/
+crash-reports/
