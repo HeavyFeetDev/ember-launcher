@@ -328,6 +328,83 @@ namespace Ember
         }
     }
 
+    /// cache\builds\<build>\ per larp*.exe (its shaders and pipelines), with cache\dstorage and cache\images shared
+    /// through directory junctions, since the game's streamed data does not depend on the build.
+    public static class BuildCache
+    {
+        static readonly string[] Shared = { "dstorage", "images" };
+
+        public static string Key(string exe) => (BuildInfo.Read(exe).Hash ?? "unknown").ToLowerInvariant();
+        public static string DirFor(RunnerPaths p, string exe) => System.IO.Path.Combine(p.CacheDir, "builds", Key(exe));
+
+        /// Whether this build has made its shaders and pipelines before (so it starts without a long build).
+        public static bool Ready(RunnerPaths p, string exe)
+        {
+            var d = DirFor(p, exe);
+            return Directory.Exists(System.IO.Path.Combine(d, "pipelines")) && Directory.EnumerateFileSystemEntries(System.IO.Path.Combine(d, "pipelines")).Any();
+        }
+
+        public static string Prepare(RunnerPaths p, string exe, List<string> notes)
+        {
+            var root = p.CacheDir;
+            Directory.CreateDirectory(root);
+            Migrate(p);
+            var dir = DirFor(p, exe);
+            if (!Ready(p, exe)) notes?.Add($"First start of {System.IO.Path.GetFileName(exe)}: it builds its own shaders and pipelines once (the screen can stay dark for a while).");
+            Directory.CreateDirectory(dir);
+            foreach (var name in Shared)
+            {
+                var target = System.IO.Path.Combine(root, name);
+                Directory.CreateDirectory(target);
+                var link = System.IO.Path.Combine(dir, name);
+                if (!Directory.Exists(link) && !Junction(link, target)) Directory.CreateDirectory(link);
+            }
+            File.WriteAllText(System.IO.Path.Combine(dir, "build.txt"), $"{System.IO.Path.GetFileName(exe)} {BuildInfo.Read(exe).Version}");
+            return dir;
+        }
+
+        /// The old layout kept one shader/pipeline cache for the whole fork: it belongs to the build that ran last
+        /// (the first line of logs\play.log names it), so it moves to that build's folder.
+        static void Migrate(RunnerPaths p)
+        {
+            var root = p.CacheDir;
+            var legacy = Directory.GetFileSystemEntries(root)
+                .Where(e => !Shared.Contains(System.IO.Path.GetFileName(e), StringComparer.OrdinalIgnoreCase)
+                            && !System.IO.Path.GetFileName(e).Equals("builds", StringComparison.OrdinalIgnoreCase)
+                            && !System.IO.Path.GetFileName(e).Contains("-bak", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (legacy.Count == 0) return;
+            string owner = null;
+            try
+            {
+                var first = File.ReadLines(System.IO.Path.Combine(p.Logs, "play.log")).FirstOrDefault() ?? "";
+                var m = Regex.Match(first, @"^scarlet: (.+?\.exe) run ");
+                if (m.Success && File.Exists(m.Groups[1].Value)) owner = m.Groups[1].Value;
+            }
+            catch { }
+            var dest = owner != null ? DirFor(p, owner) : System.IO.Path.Combine(root, "builds", "unknown");
+            Directory.CreateDirectory(dest);
+            foreach (var e in legacy)
+            {
+                var to = System.IO.Path.Combine(dest, System.IO.Path.GetFileName(e));
+                if (Directory.Exists(to) || File.Exists(to)) continue;
+                if (Directory.Exists(e)) Directory.Move(e, to); else File.Move(e, to);
+            }
+        }
+
+        static bool Junction(string link, string target)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                using var pr = Process.Start(psi);
+                pr.WaitForExit(10000);
+                return pr.ExitCode == 0 && Directory.Exists(link);
+            }
+            catch { return false; }
+        }
+    }
+
     public static class Launch
     {
         /// The environment and command line larp's launch.ps1 would give, from options.ini (same mapping),
@@ -361,7 +438,9 @@ namespace Ember
             foreach (var k in env.Keys.Where(k => k.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase)).ToList()) env.Remove(k);
             void Set(string k, string v) => env[k] = v;
 
-            Set("LARP_CACHE_DIR", p.CacheDir);
+            // Each build has its own shader and pipeline cache (official and custom builds translate shaders
+            // differently, so one shared cache would be thrown away at every switch); game data is shared.
+            Set("LARP_CACHE_DIR", BuildCache.Prepare(p, exe, notes));
             Set("LARP_DATA_DIR", p.DataDir);
             Set("LARP_DLSS_PATH", System.IO.Path.Combine(p.Bin, "dlss"));
             Set("LARP_FSR_PATH", System.IO.Path.Combine(p.Bin, "fsr"));

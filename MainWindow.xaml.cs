@@ -807,6 +807,11 @@ namespace Ember
                     : Pill("CUSTOM", "#B84DFF", "Your own build: Ember never updates or replaces it.");
                 badge.Margin = new Thickness(10, 0, 0, 0);
                 titleRow.Children.Add(badge);
+                var ready = BuildCache.Ready(p, exe);
+                var cacheBadge = ready ? Pill("SHADERS READY", "#3DDC97", "This build has its own shader and pipeline cache: it starts without a long build.")
+                                       : Pill("FIRST START BUILDS SHADERS", "#8E8EA3", "This build has no shader cache yet: its first start builds one (the screen can stay dark for a while). After that it starts quickly.");
+                cacheBadge.Margin = new Thickness(6, 0, 0, 0);
+                titleRow.Children.Add(cacheBadge);
                 var fi = new FileInfo(exe);
                 var meta = new TextBlock { FontSize = 12, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 3, 0, 0), Text = $"{fi.Name}  ·  {fi.Length / 1048576.0:0.0} MB  ·  {fi.LastWriteTime:MMM d, HH:mm}" };
                 mid.Children.Add(titleRow); mid.Children.Add(meta);
@@ -1577,7 +1582,7 @@ namespace Ember
 
         static long DirSize(string dir)
         {
-            try { return Directory.Exists(dir) ? new DirectoryInfo(dir).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length) : 0; }
+            try { return Directory.Exists(dir) ? new DirectoryInfo(dir).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true }).Sum(f => f.Length) : 0; }
             catch { return 0; }
         }
 

@@ -436,7 +436,11 @@ namespace Ember
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
             var full = Path.GetFullPath(dir);
             if (!full.StartsWith(Store.Root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Refusing to delete outside Ember's forks folder: " + full);
-            foreach (var f in Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories))
+            // Junctions (shared cache folders) are removed as links: what they point to is never entered or deleted.
+            var noLinks = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
+            foreach (var d in Directory.EnumerateDirectories(full, "*", SearchOption.AllDirectories).Where(d => (File.GetAttributes(d) & FileAttributes.ReparsePoint) != 0).ToList())
+                try { Directory.Delete(d, false); } catch { }
+            foreach (var f in Directory.EnumerateFiles(full, "*", noLinks))
                 try { File.SetAttributes(f, FileAttributes.Normal); } catch { }
             Directory.Delete(full, true);
         }
