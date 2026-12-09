@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -17,6 +17,7 @@
   <ItemGroup>
     <Resource Include="ember.ico" />
     <Resource Include="Fonts\*.ttf" />
+    <EmbeddedResource Include="catalog\mods.json" LogicalName="catalog.mods.json" />
   </ItemGroup>
 
 </Project>

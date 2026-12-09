@@ -227,6 +227,7 @@ namespace Ember
             }
             StartDiscord();
             SetupTray();
+            if (!LarpRunning()) foreach (var r in Store.Installed().Where(r => r.Kind == "larp")) Catalog.ResumeLoaders(r.Dir);
             RenderSelfUpdate();
             _ = CheckSelf(true);
             await LoadPortWatch();
@@ -1463,6 +1464,8 @@ namespace Ember
             if (cur.Kind == "larp" && global.Count > 0)
                 Page.Children.Add(Banner($"{global.Count} mod(s) in %LOCALAPPDATA%\\larp\\mods are also loaded, by every larp on this PC.", "#FF8A2B", Btn("Open", () => OpenFolder(Mods.GlobalLarpDir))));
 
+            CatalogCard();
+
             // Installed
             var list = new StackPanel();
             var mods = Mods.List(dir);
@@ -1510,37 +1513,6 @@ namespace Ember
 
             ModProfilesCard(dir);
 
-            // Featured
-            var feat = new StackPanel();
-            var tags = Mods.Tags(dir);
-            foreach (var fm in Mods.Featured)
-            {
-                var f = fm;
-                bool have = File.Exists(IOPath.Combine(dir, f.File)) || File.Exists(IOPath.Combine(dir, f.File + ".disabled"));
-                tags.TryGetValue(f.File.ToLowerInvariant(), out var haveTag);
-                modLatest.TryGetValue(f.Repo, out var latest);
-                bool gone = modGone.ContainsKey(f.Repo);
-                if (latest.rel == null && !modBusy && !gone) _ = LoadModLatest(f);
-                string state = have ? $"Installed {haveTag ?? ""}".Trim() : "Not installed";
-                if (gone) state += "  ·  no longer available on GitHub (" + modGone[f.Repo] + ")";
-                if (latest.rel != null) state += $"  ·  latest {latest.rel.Tag}";
-                var right = new StackPanel { Orientation = Orientation.Horizontal };
-                right.Children.Add(Btn("GitHub", () => OpenUrl("https://github.com/" + f.Repo), margin: new Thickness(0)));
-                if (latest.rel != null && (!have || haveTag != latest.rel.Tag))
-                {
-                    var b = Btn(have ? $"Update to {latest.rel.Tag}" : "Install", async () => await InstallFeatured(f, latest.rel, latest.asset, dir), accent: true);
-                    b.IsEnabled = !modBusy;
-                    right.Children.Add(b);
-                }
-                if (have)
-                {
-                    var r = Btn("Remove", () => { try { Mods.Remove(f, dir); ToastMsg($"{f.Name} removed"); } catch (Exception ex) { ToastMsg(ex.Message, false); } RenderPage(); });
-                    Danger(r);
-                    right.Children.Add(r);
-                }
-                feat.Children.Add(Row(f.Name, $"{f.About}  {state}.", right));
-            }
-            Page.Children.Add(Card("Featured mods", "Installed from each mod's own GitHub releases and checked against GitHub's SHA-256.", feat));
         }
 
         async Task LoadModLatest(FeaturedMod f)
@@ -2129,6 +2101,7 @@ namespace Ember
                 else psi = Launch.ForCustom(cur);
 
                 ApplyCleanRun(psi);
+                if (playClean && cur.Kind == "larp") Catalog.PauseLoaders(cur.RunnerDir);
                 if (playClean && cur.Kind == "larp") notes.Add("This run starts without mods; your mods stay as they are.");
                 proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
                 if (log != null)
@@ -2169,6 +2142,7 @@ namespace Ember
                 config.LastCrash = new CrashRec { ProfileId = cur.Id, ExitCode = code, When = DateTime.Now, Seconds = ran.TotalSeconds, Build = cur.Kind == "larp" ? BuildInfo.Read(cur.Exe).Version : IOPath.GetFileName(cur.Exe) };
             else if (cur != null && code == 0 && config.LastCrash?.ProfileId == cur.Id) config.LastCrash = null;
             stoppedByUser = false;
+            foreach (var r in Store.Installed().Where(r => r.Kind == "larp")) Catalog.ResumeLoaders(r.Dir);
             SessionEnded(code);
             try { if (logWriter != null) lock (logWriter) { logWriter.WriteLine($"scarlet: exit {code} after {ran:hh\\:mm\\:ss}"); logWriter.Dispose(); } } catch { }
             logWriter = null;

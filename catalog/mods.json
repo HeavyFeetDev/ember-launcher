@@ -1,0 +1,170 @@
+{
+  "schema": 1,
+  "updated": "2026-12-09",
+  "about": "Ember's mod catalog. Each build's Mods tab shows the entries whose runtime matches it (larp for larp packages, victory for VIctory-style programs). Automatic installs copy files the way the mod's own installer does, by the rules below; manual entries link to the mod's own installer.",
+  "mods": [
+    {
+      "id": "kerosene",
+      "name": "Kerosene",
+      "repo": "ACDevkit/Kerosene",
+      "kind": "Trainer",
+      "license": "MIT",
+      "about": "The most popular mod menu and trainer: player, vehicles, weapons, world, teleports. Menu key F5 under larp.",
+      "conflicts": ["cron"],
+      "builds": [
+        { "runtime": "larp", "asset": "-larp\\.zip$", "install": "auto", "rules": [ { "from": "^bin/(.+)$", "to": "bin" }, { "from": "^mods/(.+)$", "to": "mods" } ] },
+        { "runtime": "victory", "asset": "-victory-darner\\.zip$", "install": "manual", "note": "Install it with the instructions in its zip." }
+      ]
+    },
+    {
+      "id": "palmline",
+      "name": "Palmline",
+      "repo": "Raxu14/palmline",
+      "kind": "Mod menu",
+      "license": "GPL-3.0",
+      "about": "An in-game mod menu made for larp: tabs, presets, search, 5 languages.",
+      "builds": [
+        { "runtime": "larp", "asset": "^palmline-v.*\\.zip$", "install": "auto", "rules": [ { "from": "^mods/(.+)$", "to": "mods" } ] }
+      ]
+    },
+    {
+      "id": "cron",
+      "name": "Cron",
+      "repo": "eyyun/Cron",
+      "kind": "Trainer",
+      "license": "MIT",
+      "about": "A Turkish-language mod menu and trainer built on the same script hook as Kerosene.",
+      "conflicts": ["kerosene"],
+      "builds": [
+        { "runtime": "larp", "asset": "-larp\\.zip$", "install": "auto", "rules": [ { "from": "^bin/(.+)$", "to": "bin" }, { "from": "^mods/(.+)$", "to": "mods" } ] },
+        { "runtime": "victory", "asset": "-victory-darner\\.zip$", "install": "manual", "note": "Install it with the instructions in its zip." }
+      ]
+    },
+    {
+      "id": "noclip-fpv-drone",
+      "name": "Noclip FPV Drone",
+      "repo": "noclipfpv/noclip-fpv-drone",
+      "kind": "Gameplay",
+      "license": "GPL-3.0",
+      "about": "Fly an FPV drone around the map.",
+      "builds": [
+        { "runtime": "larp", "asset": "^Noclip-FPV-Drone-v.*\\.zip$", "install": "auto", "rules": [ { "from": "^[^/]+/larp/bin/(.+)$", "to": "bin" }, { "from": "^[^/]+/larp/mods/(.+)$", "to": "mods" } ] }
+      ]
+    },
+    {
+      "id": "vi-vignette",
+      "name": "No vignette",
+      "repo": "SomeBuddy23/vi-vignette",
+      "kind": "Visual",
+      "license": "",
+      "about": "Removes the dark vignette around the edges of the screen.",
+      "builds": [
+        { "runtime": "larp", "asset": "^vi-vignette-.*\\.zip$", "install": "auto", "rules": [ { "from": "^dist/[^/]+/bin/(vi_vignette\\.dll)$", "to": "mods" } ] }
+      ]
+    },
+    {
+      "id": "playtime-tracker",
+      "name": "Simple Playtime Tracker",
+      "repo": "AsTroNoMiK-YT/Simple-Playtime-Tracker",
+      "kind": "Utility",
+      "license": "GPL-3.0",
+      "about": "An in-game overlay with your total playtime and playthroughs.",
+      "builds": [
+        { "runtime": "larp", "asset": "^playtime\\.dll$", "install": "auto", "rules": [ { "from": "^(playtime\\.dll)$", "to": "mods" } ] }
+      ]
+    },
+    {
+      "id": "vise",
+      "name": "VISE (Script Extender)",
+      "repo": "letilav0/VISE",
+      "kind": "Framework",
+      "license": "MIT",
+      "about": "Loads C/C++ .asi plugins and Luau scripts; other mods build on it.",
+      "builds": [
+        { "runtime": "larp", "asset": "^VISE-Runner-Bundle-.*windows.*\\.zip$", "install": "manual", "note": "VISE has its own installer (Install-VISE.cmd in its zip)." }
+      ]
+    },
+    {
+      "id": "open-all-interiors",
+      "name": "Open All Interiors",
+      "repo": "AvixWinner/open-all-interiors",
+      "kind": "Gameplay",
+      "license": "GPL-3.0",
+      "about": "Opens locked interiors. Luau scripts that run on VISE.",
+      "requires": ["vise"],
+      "builds": [
+        { "runtime": "larp", "asset": "\\.zip$", "install": "manual", "note": "Needs VISE; copy its scripts into VISE's scripts folder." }
+      ]
+    },
+    {
+      "id": "scripthookvi",
+      "name": "ScriptHookVI",
+      "repo": "nanoeray/ScriptHookVI",
+      "kind": "Framework",
+      "license": "MIT",
+      "about": "A script hook with a native trainer, for larp and darner.",
+      "builds": [
+        { "runtime": "larp", "asset": "^ScriptHookVI-v.*\\.zip$", "install": "manual", "note": "Follow ScriptHookVI-README.txt in its zip." }
+      ]
+    },
+    {
+      "id": "friendzone",
+      "name": "Friendzone (local co-op)",
+      "repo": "Galacticlink/Friendzone",
+      "kind": "Gameplay",
+      "license": "MIT",
+      "about": "Local co-op and split-screen for story mode. Ships its own modified larp and launcher, so it isn't installed into a build.",
+      "builds": [
+        { "runtime": "larp", "asset": "^Friendzone-v.*\\.zip$", "install": "manual", "note": "Runs as its own larp with its own launcher." }
+      ]
+    },
+    {
+      "id": "larp-vr",
+      "name": "larp-vr",
+      "repo": "egaliTechnology/larp-vr",
+      "kind": "Gameplay",
+      "license": "GPL-3.0",
+      "about": "PC VR (OpenXR) for the game. Replaces larp.exe and its shaders, for LarpCity.",
+      "forks": ["larpcity/larp"],
+      "builds": [
+        { "runtime": "larp", "asset": "windows-x64\\.zip$", "install": "manual", "note": "Install-Over-LarpCity.cmd in its zip." }
+      ]
+    },
+    {
+      "id": "vicehook",
+      "name": "ViceHook",
+      "repo": "0x000NULL/vicehook",
+      "kind": "Framework",
+      "license": "",
+      "about": "Script hook, .asi loader and ViceMenu trainer.",
+      "builds": [ { "runtime": "victory", "asset": "\\.zip$", "install": "manual" } ]
+    },
+    {
+      "id": "gta6master",
+      "name": "gta6master",
+      "repo": "oakboat/gta6master",
+      "kind": "Trainer",
+      "license": "MIT",
+      "about": "A single-player trainer with player controls and Lua 5.4 scripting.",
+      "builds": [ { "runtime": "victory", "asset": "\\.zip$", "install": "manual" } ]
+    },
+    {
+      "id": "gta6-cheat-menu",
+      "name": "GTA 6 Cheat Menu",
+      "repo": "KillianG/gta6-cheat-menu",
+      "kind": "Trainer",
+      "license": "MIT",
+      "about": "An in-game cheat menu built on gta6-mod-sdk.",
+      "builds": [ { "runtime": "victory", "asset": "\\.zip$", "install": "manual" } ]
+    },
+    {
+      "id": "victorytrainer",
+      "name": "VIctoryTrainer",
+      "repo": "Keel62155/VIctoryTrainer",
+      "kind": "Trainer",
+      "license": "GPL-3.0",
+      "about": "An experimental trainer powered by ScriptHook VI.",
+      "builds": [ { "runtime": "victory", "asset": "\\.zip$", "install": "manual" } ]
+    }
+  ]
+}

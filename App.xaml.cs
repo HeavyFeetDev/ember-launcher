@@ -56,6 +56,48 @@ namespace Ember
                 Shutdown();
                 return;
             }
+            // Ember.exe --catalog-test <dir>: installs, toggles, pauses and removes every automatic catalog mod in a fake version folder.
+            if (e.Args.FirstOrDefault() == "--catalog-test" && e.Args.Length > 1)
+            {
+                var d = e.Args[1]; var log = Path.Combine(d, "catalog-test.log");
+                void L(string m) => File.AppendAllText(log, m + Environment.NewLine);
+                string Tree() => string.Join(", ", Directory.GetFiles(d, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(d, f)).Where(f => !f.EndsWith(".log") && !f.StartsWith("ember-")).OrderBy(f => f).Take(12));
+                try
+                {
+                    Directory.CreateDirectory(Path.Combine(d, "bin")); File.WriteAllText(Path.Combine(d, "bin", "larp.exe"), "fake");
+                    await Catalog.Refresh(); L($"catalog: {Catalog.Source}, {Catalog.Current.Mods.Count} entries");
+                    var prof = new Profile { Kind = "larp", RunnerDir = d, ForkId = "iceboerg00/larp-amd" };
+                    var list = Catalog.For(prof);
+                    L("for larp-amd: " + string.Join(" | ", list.Select(x => $"{x.mod.Name}({x.build.Install})")));
+                    L("for VIctory: " + string.Join(" | ", Catalog.For(new Profile { Kind = "exe", RunnerDir = d }).Select(x => x.mod.Name)));
+                    foreach (var (mod, b) in list.Where(x => x.build.Install == "auto"))
+                    {
+                        var (rel, asset) = Catalog.Match(await GitHub.Releases(mod.Repo), b);
+                        if (asset == null) { L($"{mod.Name}: no matching download (would be hidden)"); continue; }
+                        try
+                        {
+                            var n = await Catalog.Install(mod, b, rel, asset, d);
+                            L($"{mod.Name} {rel.Tag}: installed {n} files -> {string.Join(", ", Catalog.Installed(d)[mod.Id].Files.Take(4))}{(Catalog.Installed(d)[mod.Id].Files.Count > 4 ? " ..." : "")}");
+                            Catalog.SetEnabled(mod.Id, d, false); L($"   off -> enabled={Catalog.IsEnabled(d, Catalog.Installed(d)[mod.Id])}");
+                            Catalog.SetEnabled(mod.Id, d, true); L($"   on  -> enabled={Catalog.IsEnabled(d, Catalog.Installed(d)[mod.Id])}");
+                            var paused = Catalog.PauseLoaders(d); Catalog.ResumeLoaders(d); L($"   paused+resumed loaders: {paused.Count}");
+                            if (mod.Id == "kerosene")
+                            {
+                                var nc = list.First(x => x.mod.Id == "noclip-fpv-drone");
+                                var (r2, a2) = Catalog.Match(await GitHub.Releases(nc.mod.Repo), nc.build);
+                                try { await Catalog.Install(nc.mod, nc.build, r2, a2, d); L("   noclip over kerosene: INSTALLED (expected a refusal)"); Catalog.Remove(nc.mod.Id, d); }
+                                catch (Exception ex2) { L("   noclip over kerosene refused: " + ex2.Message); }
+                            }
+                            Catalog.Remove(mod.Id, d);
+                            L($"   removed -> left: {Tree()}");
+                        }
+                        catch (Exception ex) { L($"{mod.Name}: FAIL {ex.Message}"); }
+                    }
+                }
+                catch (Exception ex) { L("FAIL " + ex); }
+                Shutdown();
+                return;
+            }
             // Ember.exe --gpu-test <pid>: the dedicated video memory of a process, as the live pill reads it.
             if (e.Args.FirstOrDefault() == "--gpu-test" && e.Args.Length > 1)
             {
