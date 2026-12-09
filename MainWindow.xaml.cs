@@ -29,6 +29,7 @@ namespace Ember
         bool externalRunning, snapshot;
         int tick;
         readonly DiscordPresence discord = new DiscordPresence();
+        FireEffect fire;
         const string DiscordAppId = "1580128046780784683";   // the Ember application on Discord
 
         static readonly string[] Accents = { "#FF2E63", "#FF8A2B", "#B84DFF", "#2EC5FF", "#3DDC97", "#FFD23F" };
@@ -133,6 +134,9 @@ namespace Ember
             Closing += (s, e) => { SaveConfig(); discord.Dispose(); };
             discord.StatusChanged += () => Dispatcher.BeginInvoke(new Action(() => { if (page == "Settings") RenderPage(); }));
             Hero.SizeChanged += (s, e) => PlaceGlow();
+            fire = new FireEffect(FireLayer) { Enabled = config.FireEffect && !snapshot };
+            Hero.MouseMove += (s, e) => fire.Move(e.GetPosition(FireLayer));
+            Hero.MouseLeave += (s, e) => fire.Leave();
             PlayBtn.MouseEnter += (s, e) => ScalePlay(1.035);
             PlayBtn.MouseLeave += (s, e) => ScalePlay(1.0);
         }
@@ -191,6 +195,21 @@ namespace Ember
                 if (page == "Discover") RenderPage();
                 var su = Array.IndexOf(a, "--show-uninstall");
                 if (su >= 0 && su + 2 < a.Length) _ = UninstallVersion(Store.Installed(a[su + 1]).FirstOrDefault(r => r.Tag == a[su + 2]));
+                if (a.Contains("--fire-demo"))
+                {
+                    // Drag a fake cursor across the header, then capture mid-flight.
+                    fire.Enabled = true;
+                    await Task.Delay(800);
+                    for (int k = 0; k <= 60; k++)
+                    {
+                        fire.Move(new Point(120 + k * 9, 170 - 40 * Math.Sin(k / 9.0)));
+                        await Task.Delay(16);
+                    }
+                    await Task.Delay(120);
+                    SaveSnapshot(a[j + 1]);
+                    Close();
+                    return;
+                }
                 await Task.Delay(2500);
                 SaveSnapshot(a[j + 1]);
                 Close();
@@ -228,6 +247,34 @@ namespace Ember
             DwmSetWindowAttribute(hwnd, 20, ref dark, 4);
             DwmSetWindowAttribute(hwnd, 33, ref round, 4);
             DwmSetWindowAttribute(hwnd, 34, ref border, 4);
+            ApplyAppearance();
+        }
+
+        [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins m);
+        struct Margins { public int Left, Right, Top, Bottom; }
+
+        /// Windows 11's frosted backdrop behind the whole window (Acrylic or Mica), with the panels as tinted
+        /// glass over it; "off" gives the solid look.
+        void ApplyAppearance()
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            bool glass = config.Backdrop != "off" && !snapshot && hwnd != IntPtr.Zero;
+            try
+            {
+                var src = HwndSource.FromHwnd(hwnd);
+                if (src?.CompositionTarget != null) src.CompositionTarget.BackgroundColor = glass ? Colors.Transparent : Color.FromRgb(8, 8, 12);
+                var m = glass ? new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 } : new Margins();
+                DwmExtendFrameIntoClientArea(hwnd, ref m);
+                int type = !glass ? 1 : config.Backdrop == "mica" ? 2 : 3;   // DWMSBT_NONE / MAINWINDOW (Mica) / TRANSIENTWINDOW (Acrylic)
+                if (DwmSetWindowAttribute(hwnd, 38, ref type, 4) != 0 && glass) glass = false; // older Windows: stay solid
+            }
+            catch { glass = false; }
+            Brush B(string hex) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; }
+            bool mica = config.Backdrop == "mica";
+            RootGrid.Background = glass ? B(mica ? "#B807070A" : "#9407070A") : (Brush)FindResource("Bg");
+            SidebarBorder.Background = glass ? B(mica ? "#900C0C12" : "#8C0C0C12") : (Brush)FindResource("Panel");
+            Application.Current.Resources["Card"] = glass ? B("#C4131319") : B("#121219");
+            Application.Current.Resources["StrokeSoft"] = glass ? B("#2A2A36") : B("#1A1A23");
         }
 
         void Min_Click(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -312,7 +359,7 @@ namespace Ember
                 foreach (var p in programs) Side.Children.Add(SideItem(p));
             }
             if (config.Profiles.Count == 0)
-                Side.Children.Add(new TextBlock { Text = "Nothing installed yet.\nBrowse AMD forks to download one.", FontSize = 12.5, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(6, 6, 0, 0), TextWrapping = TextWrapping.Wrap });
+                Side.Children.Add(new TextBlock { Text = "Nothing installed yet.\nOpen Discover to install a build.", FontSize = 12.5, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(6, 6, 0, 0), TextWrapping = TextWrapping.Wrap });
         }
 
         FrameworkElement SideHeader(string name, double score, Action open)
@@ -489,8 +536,20 @@ namespace Ember
             b.Child = tb;
         }
 
+        string lastPageKey;
+
         void RenderPage()
         {
+            var key = page + "|" + cur?.Id;
+            if (key != lastPageKey && !snapshot)
+            {
+                lastPageKey = key;
+                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                var slide = new TranslateTransform(0, 10);
+                Page.RenderTransform = slide;
+                slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
+                Page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
+            }
             Page.Children.Clear();
             bool log = page == "Log";
             LogPage.Visibility = log ? Visibility.Visible : Visibility.Collapsed;
@@ -528,11 +587,24 @@ namespace Ember
             var stack = new StackPanel();
             stack.Children.Add(head);
             if (body != null) stack.Children.Add(body);
-            return new Border
+            var card = new Border
             {
-                CornerRadius = new CornerRadius(16), Background = (Brush)FindResource("Card"), BorderBrush = (Brush)FindResource("StrokeSoft"),
+                CornerRadius = new CornerRadius(16), Background = (Brush)FindResource("Card"),
                 BorderThickness = new Thickness(1), Padding = new Thickness(22, 18, 22, 18), Margin = new Thickness(0, 0, 0, 14), Child = stack,
             };
+            HoverGlow(card);
+            return card;
+        }
+
+        /// Cards warm up under the cursor: the border eases from ash to ember.
+        void HoverGlow(Border card)
+        {
+            var rest = ((SolidColorBrush)FindResource("StrokeSoft")).Color;
+            var hot = Color.FromArgb(0x70, 0xFF, 0x5A, 0x36);
+            var brush = new SolidColorBrush(rest);
+            card.BorderBrush = brush;
+            card.MouseEnter += (s, e) => brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(hot, TimeSpan.FromMilliseconds(180)));
+            card.MouseLeave += (s, e) => brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(rest, TimeSpan.FromMilliseconds(320)));
         }
 
         UIElement Empty(string title, string text) => Card(title, text, null);
@@ -1137,6 +1209,17 @@ namespace Ember
 
         void RenderSettings()
         {
+            var look = new StackPanel();
+            look.Children.Add(Row("Window backdrop", "Acrylic: frosted glass that shows a blur of what's behind Ember. Mica: a calmer tint of your wallpaper. Off: solid.",
+                Combo(new[] { "Acrylic", "Mica", "Off" }, char.ToUpperInvariant(config.Backdrop[0]) + config.Backdrop.Substring(1), false, v =>
+                {
+                    config.Backdrop = v.ToLowerInvariant(); SaveConfig(); ApplyAppearance(); RenderSide(); RenderPage(); ToastMsg($"Backdrop: {v}");
+                }, 180)));
+            var fireOn = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = config.FireEffect };
+            fireOn.Click += (s, e) => { config.FireEffect = fireOn.IsChecked == true; fire.Enabled = config.FireEffect; SaveConfig(); };
+            look.Children.Add(Row("Fire under the cursor", "Embers rise from the cursor over the header. Try it up there.", fireOn));
+            Page.Children.Add(Card("Appearance", null, look));
+
             // Discord
             var d = new StackPanel();
             var on = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = config.DiscordEnabled };

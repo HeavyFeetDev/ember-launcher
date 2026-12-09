@@ -42,6 +42,8 @@ namespace Ember
         public bool DiscordEnabled { get; set; } = true;
         public bool SelfAutoUpdate { get; set; } = true;
         public bool AutoBackupSaves { get; set; } = true;
+        public string Backdrop { get; set; } = "acrylic";   // acrylic | mica | off
+        public bool FireEffect { get; set; } = true;
         public string DiscordAppId { get; set; } = "";
 
         public bool AutoFor(string repo) => repo != null && (!ForkAuto.TryGetValue(repo, out var on) || on);
