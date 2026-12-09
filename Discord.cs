@@ -91,7 +91,11 @@ namespace Ember
                 ["assets"] = assets,
             };
             if (started.HasValue) activity["timestamps"] = new { start = new DateTimeOffset(started.Value).ToUnixTimeSeconds() };
-            if (buttonLabel != null && buttonUrl != null && buttonUrl.StartsWith("https://")) activity["buttons"] = new[] { new { label = Clip(buttonLabel, 31), url = buttonUrl } };
+            // Up to two buttons (Discord's limit): the fork's page when there is one, and the support link.
+            var buttons = new System.Collections.Generic.List<object>();
+            if (buttonLabel != null && buttonUrl != null && buttonUrl.StartsWith("https://")) buttons.Add(new { label = Clip(buttonLabel, 31), url = buttonUrl });
+            buttons.Add(new { label = "☕ Buy me a coffee", url = SelfUpdate.Support });
+            activity["buttons"] = buttons;
             lock (gate) { pending = activity; dirty = true; }
         }
 
