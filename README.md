@@ -1,4 +1,4 @@
-﻿<p align="center">
+<p align="center">
   <img src="assets/ember-banner.png" alt="Ember â€” the AMD-first compatibility launcher" width="100%">
 </p>
 
@@ -39,6 +39,14 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - **Runner**: the larp `options.ini` (HDR, paper white, wave lanes, pipeline wait, Anti-Lag 2, game TAA, frame generationâ€¦), limited to the options that version understands.
 - **Profile**: console (Series X/S), skip intro, extra arguments and environment variables per version.
 
+**Saves**
+- Your fork's saves at a glance, **Back up now**, and an automatic backup before every Play (newest 15 kept; your own backups are never removed).
+- Restore any backup, import a save zip or folder, or install a community **save pack** (chapter starts, story percentages). Every replace backs up your current saves first and is unpacked safely beside them before swapping.
+
+**Mods**
+- Every `.dll` / `.asi` in a version's `mods` folder with an on/off switch; add or remove mods.
+- **World Smith Trainer VI** installs and updates from its GitHub releases (SHA-256 checked). New versions of a fork start with your mods.
+
 **Clean uninstall**
 - Removes a version completely, with a clear choice (and sizes) for its shader cache, logs, saves and custom builds. Ember never deletes anything outside its own `forks` folder.
 
@@ -55,6 +63,8 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 | ![Builds](assets/screenshots/builds.png) | ![Discover](assets/screenshots/discover.png) |
 | **Install a version** | **Clean uninstall** |
 | ![Install](assets/screenshots/install.png) | ![Uninstall](assets/screenshots/uninstall.png) |
+| **Saves & save packs** | **Mods** |
+| ![Saves](assets/screenshots/saves.png) | ![Mods](assets/screenshots/mods.png) |
 | **Every game setting** | **Settings & Discord** |
 | ![Graphics](assets/screenshots/graphics.png) | ![Settings](assets/screenshots/settings.png) |
 
@@ -108,6 +118,8 @@ Ember is free and open source, built and tested on a Radeon PC in spare time. If
 ## Credits
 
 - Live data: [PortWatch](https://portwatch-vi.xyz) community reports.
+- Community save packs: the `saves` folder of [isaac-btw/AmericasLauncher](https://github.com/isaac-btw/AmericasLauncher/tree/HEAD/saves).
+- Featured mod: [World Smith Trainer VI](https://github.com/worldsmithh/WorldSmithTrainerVI) by its authors.
 - The compatibility layers Ember installs belong to their authors â€” see each fork's repository and license.
 
 ## Disclaimer
