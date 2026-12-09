@@ -44,6 +44,7 @@ namespace Ember
         public bool AutoBackupSaves { get; set; } = true;
         public string Backdrop { get; set; } = "acrylic";   // acrylic | mica | off
         public bool FireEffect { get; set; } = true;
+        public List<SessionRec> Sessions { get; set; } = new List<SessionRec>();
         public string DiscordAppId { get; set; } = "";
 
         public bool AutoFor(string repo) => repo != null && (!ForkAuto.TryGetValue(repo, out var on) || on);
@@ -94,6 +95,18 @@ namespace Ember
             File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
             File.Move(tmp, FilePath, true);
         }
+    }
+
+    /// One play session, for "Continue playing" and the stats.
+    public class SessionRec
+    {
+        public string ProfileId { get; set; }
+        public string ForkId { get; set; }
+        public string Tag { get; set; }
+        public string Build { get; set; }
+        public DateTime Start { get; set; }
+        public double Seconds { get; set; }
+        public int ExitCode { get; set; }
     }
 
     public class IniEntry

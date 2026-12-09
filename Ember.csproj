@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <Resource Include="ember.ico" />
+    <Resource Include="Fonts\*.ttf" />
   </ItemGroup>
 
 </Project>

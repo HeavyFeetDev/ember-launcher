@@ -69,6 +69,29 @@ namespace Ember
 
         public void Leave() => hover = false;
 
+        /// A one-off burst of embers flying out from a point (the Play button igniting).
+        public void Burst(Point at, int count)
+        {
+            if (!enabled) return;
+            for (int i = 0; i < count; i++)
+            {
+                var keep = cursor;
+                cursor = at;
+                Spawn();
+                cursor = keep;
+                var p = embers[LastSpawned];
+                var angle = rng.NextDouble() * Math.PI * 2;
+                var speed = 120 + rng.NextDouble() * 260;
+                p.VX = Math.Cos(angle) * speed;
+                p.VY = Math.Sin(angle) * speed * 0.7 - 80;
+                p.Life *= 1.2;
+            }
+            glowAt = at;
+            Start();
+        }
+
+        int LastSpawned;
+
         void Start()
         {
             if (running) return;
@@ -156,6 +179,7 @@ namespace Ember
             p.Age = 0;
             p.Alive = true;
             p.Shape.Visibility = Visibility.Visible;
+            LastSpawned = embers.IndexOf(p);
         }
 
         static void Kill(Particle p)

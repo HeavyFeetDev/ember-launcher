@@ -46,7 +46,7 @@
             </Viewbox>
           </Border>
           <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-            <TextBlock Text="EMBER" FontSize="17" FontWeight="Bold" Foreground="White">
+            <TextBlock Text="EMBER" FontSize="19" FontWeight="ExtraBold" FontFamily="{StaticResource DisplayFont}" Foreground="White">
               <TextBlock.Effect><DropShadowEffect Color="#000000" BlurRadius="8" ShadowDepth="0" Opacity="0.6"/></TextBlock.Effect>
             </TextBlock>
             <TextBlock Text="AMD LAUNCHER" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Faint}" Margin="1,1,0,0"/>
@@ -200,6 +200,8 @@
             </Border.BorderBrush>
           </Border>
 
+          <!-- dims the header while the game starts -->
+          <Border x:Name="HeroDim" Background="Black" Opacity="0" IsHitTestVisible="False"/>
           <!-- fire that follows the cursor -->
           <Canvas x:Name="FireLayer" IsHitTestVisible="False" ClipToBounds="True"/>
           <Grid Margin="38,32,38,32">
@@ -215,7 +217,7 @@
                   <TextBlock x:Name="StatusText" Text="READY" FontSize="11" FontWeight="SemiBold" Margin="7,0,0,0" Foreground="#E6E6EE"/>
                 </StackPanel>
               </Border>
-              <TextBlock x:Name="HeroTitle" Text="Select a profile" FontSize="38" FontWeight="Bold" Margin="0,14,0,0" TextTrimming="CharacterEllipsis">
+              <TextBlock x:Name="HeroTitle" Text="Select a profile" FontSize="42" FontWeight="Bold" FontFamily="{StaticResource DisplayFont}" Margin="0,14,0,0" TextTrimming="CharacterEllipsis">
                 <TextBlock.Effect><DropShadowEffect Color="Black" BlurRadius="18" ShadowDepth="0" Opacity="0.5"/></TextBlock.Effect>
               </TextBlock>
               <TextBlock x:Name="HeroSub" Text="" FontSize="14" Foreground="#B4B4C6" Margin="2,6,0,0" TextTrimming="CharacterEllipsis"/>
@@ -253,12 +255,39 @@
                 </Button.Template>
                 <StackPanel Orientation="Horizontal">
                   <Path x:Name="PlayIcon" Data="M0,0 L14,8 L0,16 Z" Fill="White" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                  <TextBlock x:Name="PlayText" Text="PLAY" FontSize="19" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="PlayText" Text="PLAY" FontSize="21" FontWeight="ExtraBold" FontFamily="{StaticResource DisplayFont}" Foreground="White" VerticalAlignment="Center"/>
                 </StackPanel>
               </Button>
               <TextBlock x:Name="PlayHint" Text="" FontSize="12" Foreground="#9A9AB0" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+              <Border x:Name="PerfPill" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,12,0,0" CornerRadius="14" Padding="16,8"
+                      Background="#661A0E12" BorderBrush="#55FF6B8E" BorderThickness="1" ToolTip="Live from the game: frame rate the game renders (before frame generation), frame time, memory">
+                <StackPanel Orientation="Horizontal">
+                  <Ellipse x:Name="PerfDot" Width="8" Height="8" Fill="#3DDC97" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                  <TextBlock x:Name="PerfFps" Text="--" FontSize="24" FontWeight="Bold" FontFamily="{StaticResource DisplayFont}" VerticalAlignment="Center"/>
+                  <TextBlock Text=" fps" FontSize="12" Foreground="#B4B4C6" VerticalAlignment="Bottom" Margin="0,0,12,4"/>
+                  <TextBlock x:Name="PerfDetail" Text="" FontSize="11.5" Foreground="#B4B4C6" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Border>
             </StackPanel>
           </Grid>
+          <!-- light sweep: a soft glare crossing the header -->
+          <Canvas IsHitTestVisible="False" ClipToBounds="True">
+            <Rectangle x:Name="Sweep" Width="220" Height="600" Canvas.Top="-150" Opacity="0">
+              <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                  <GradientStop Color="#00FFFFFF" Offset="0"/>
+                  <GradientStop Color="#1CFFE6D2" Offset="0.5"/>
+                  <GradientStop Color="#00FFFFFF" Offset="1"/>
+                </LinearGradientBrush>
+              </Rectangle.Fill>
+              <Rectangle.RenderTransform>
+                <TransformGroup>
+                  <RotateTransform Angle="18"/>
+                  <TranslateTransform x:Name="SweepMove" X="-400"/>
+                </TransformGroup>
+              </Rectangle.RenderTransform>
+            </Rectangle>
+          </Canvas>
         </Grid>
       </Border>
 
@@ -318,6 +347,42 @@
           <TextBlock x:Name="ToastText" Text="" Margin="10,0,0,0" FontSize="13" MaxWidth="520" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
+    </Grid>
+
+    <!-- Splash: the Ember mark ignites while the app starts -->
+    <Grid x:Name="Splash" Grid.ColumnSpan="2" Background="#08080C" Visibility="Collapsed">
+      <Ellipse x:Name="SplashGlow" Width="520" Height="520" Opacity="0" IsHitTestVisible="False">
+        <Ellipse.Fill>
+          <RadialGradientBrush>
+            <GradientStop Color="#66FF3B3B" Offset="0"/>
+            <GradientStop Color="#22FF2E63" Offset="0.5"/>
+            <GradientStop Color="#00FF2E63" Offset="1"/>
+          </RadialGradientBrush>
+        </Ellipse.Fill>
+      </Ellipse>
+      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+        <Viewbox Width="150" Height="185">
+          <Canvas Width="340" Height="420">
+            <Canvas.RenderTransform><TranslateTransform X="170" Y="228"/></Canvas.RenderTransform>
+            <Path x:Name="SplashOuter" Data="M0,-218 C64,-136 146,-86 146,22 C146,116 80,176 0,176 C-80,176 -146,116 -146,22 C-146,-86 -64,-136 0,-218 Z"
+                  StrokeThickness="22" StrokeLineJoin="Round" StrokeDashArray="60 60" StrokeDashOffset="60" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+              <Path.Stroke><LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FF8A2B" Offset="0"/><GradientStop Color="#FF2E63" Offset="0.6"/><GradientStop Color="#C8102E" Offset="1"/></LinearGradientBrush></Path.Stroke>
+            </Path>
+            <Path x:Name="SplashMid" Data="M0,-142 C42,-88 98,-54 98,24 C98,88 54,128 0,128 C-54,128 -98,88 -98,24 C-98,-54 -42,-88 0,-142 Z"
+                  StrokeThickness="18" StrokeLineJoin="Round" StrokeDashArray="45 45" StrokeDashOffset="45" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+              <Path.Stroke><LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FFC15C" Offset="0"/><GradientStop Color="#FF5A36" Offset="1"/></LinearGradientBrush></Path.Stroke>
+            </Path>
+            <Path x:Name="SplashCore" Data="M0,-62 C22,-32 52,-12 52,30 C52,64 28,84 0,84 C-28,84 -52,64 -52,30 C-52,-12 -22,-32 0,-62 Z" RenderTransformOrigin="0.5,0.6">
+              <Path.RenderTransform><ScaleTransform x:Name="SplashCoreScale" ScaleX="0" ScaleY="0" CenterX="0" CenterY="20"/></Path.RenderTransform>
+              <Path.Fill><RadialGradientBrush GradientOrigin="0.5,0.45" Center="0.5,0.45" RadiusX="0.6" RadiusY="0.6"><GradientStop Color="#FFF8E6" Offset="0"/><GradientStop Color="#FFD27A" Offset="0.55"/><GradientStop Color="#FF9F43" Offset="1"/></RadialGradientBrush></Path.Fill>
+            </Path>
+          </Canvas>
+        </Viewbox>
+        <TextBlock x:Name="SplashWord" Text="EMBER" FontFamily="{StaticResource DisplayFont}" FontWeight="ExtraBold" FontSize="40" Foreground="White"
+                   HorizontalAlignment="Center" Margin="0,26,0,0" Opacity="0"/>
+        <TextBlock x:Name="SplashTag" Text="AMD COMPATIBILITY LAUNCHER" FontSize="11" FontWeight="SemiBold" Foreground="#FF8A6B"
+                   HorizontalAlignment="Center" Margin="0,6,0,0" Opacity="0"/>
+      </StackPanel>
     </Grid>
 
     <!-- Modal: confirmations drawn in the app's own style -->

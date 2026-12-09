@@ -25,6 +25,13 @@ namespace Ember
                 Shutdown();
                 return;
             }
+            // Ember.exe --gpu-test <pid>: the dedicated video memory of a process, as the live pill reads it.
+            if (e.Args.FirstOrDefault() == "--gpu-test" && e.Args.Length > 1)
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "gpu-test.log"), GpuMemory.Dedicated(int.Parse(e.Args[1])) + Environment.NewLine);
+                Shutdown();
+                return;
+            }
             // Ember.exe --library-test <dir>: exercises saves and mods in a scratch folder, reports, quits.
             if (e.Args.FirstOrDefault() == "--library-test" && e.Args.Length > 1)
             {

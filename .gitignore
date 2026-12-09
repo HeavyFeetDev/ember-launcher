@@ -12,3 +12,4 @@ forks/
 scarlet.json
 scarlet*.json.bak
 *.log
+ptest/

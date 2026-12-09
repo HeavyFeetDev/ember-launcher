@@ -144,6 +144,8 @@ namespace Ember
         async Task OnLoaded()
         {
             AnimateGlow();
+            StartSweep();
+            if (!snapshot) RunSplash();
             RenderSelfUpdate();
             LiveDot.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.25, TimeSpan.FromSeconds(1.1)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
             Select(config.Profiles.FirstOrDefault(p => p.Id == config.SelectedId) ?? config.Profiles.FirstOrDefault());
@@ -195,6 +197,14 @@ namespace Ember
                 if (page == "Discover") RenderPage();
                 var su = Array.IndexOf(a, "--show-uninstall");
                 if (su >= 0 && su + 2 < a.Length) _ = UninstallVersion(Store.Installed(a[su + 1]).FirstOrDefault(r => r.Tag == a[su + 2]));
+                if (a.Contains("--splash-demo"))
+                {
+                    RunSplash();
+                    await Task.Delay(1350);
+                    SaveSnapshot(a[j + 1]);
+                    Close();
+                    return;
+                }
                 if (a.Contains("--fire-demo"))
                 {
                     // Drag a fake cursor across the header, then capture mid-flight.
@@ -467,6 +477,7 @@ namespace Ember
         void RenderHero()
         {
             Chips.Children.Clear();
+            ApplyPalette();
             PlayArea.Visibility = page == "Discover" || page == "Settings" ? Visibility.Collapsed : Visibility.Visible;
             if (page == "Discover") { RenderDiscoverHero(); return; }
             if (page == "Settings")
@@ -504,6 +515,8 @@ namespace Ember
                 AddChip("Upscaler", $"{st.Get("upscaler", "default")} {st.Get("upscaler_mode", "")}".Trim());
                 AddChip("Lanes", O("wave_lanes"));
                 AddChip("Pipeline wait", O("pipeline_wait"));
+                var played = config.Sessions.Where(x => x.ProfileId == cur.Id).Sum(x => x.Seconds);
+                if (played > 0) AddChip("Played", Dur(played));
             }
             else
             {
@@ -544,11 +557,7 @@ namespace Ember
             if (key != lastPageKey && !snapshot)
             {
                 lastPageKey = key;
-                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-                var slide = new TranslateTransform(0, 10);
-                Page.RenderTransform = slide;
-                slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
-                Page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
+                Dispatcher.BeginInvoke(new Action(Stagger), DispatcherPriority.Loaded);
             }
             Page.Children.Clear();
             bool log = page == "Log";
@@ -580,7 +589,7 @@ namespace Ember
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            left.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            left.Children.Add(new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeights.SemiBold, FontFamily = (FontFamily)FindResource("DisplayFont") });
             if (!string.IsNullOrEmpty(sub)) left.Children.Add(new TextBlock { Text = sub, FontSize = 12.5, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 3, 12, 0), TextWrapping = TextWrapping.Wrap });
             head.Children.Add(left);
             if (action is FrameworkElement fe) { fe.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(fe, 1); head.Children.Add(fe); }
@@ -828,6 +837,7 @@ namespace Ember
             }
             if (exes.Count == 0) list.Children.Add(new TextBlock { Text = "No larp*.exe in " + bin, Foreground = (Brush)FindResource("Muted") });
             Page.Children.Add(Card("Builds", "The official build of this version and any custom builds you add. Play runs the active one directly.", list, actions));
+            SessionsCard();
         }
 
         /// A newer release of the selected fork than any installed one.
@@ -1733,6 +1743,7 @@ namespace Ember
 
         void RenderDiscover()
         {
+            ContinueCard();
             var actions = new StackPanel { Orientation = Orientation.Horizontal };
             actions.Children.Add(Combo(new[] { "Score", "AMD fps", "AMD reports", "Stability", "Installed" }, pwSort, false, v => { pwSort = v; RenderPage(); }, 150));
             actions.Children.Add(Btn("Refresh", async () => await LoadPortWatch()));
@@ -2052,6 +2063,7 @@ namespace Ember
                 return;
             }
             UpdatePresence();
+            PerfPill.Visibility = Visibility.Collapsed;
             PlayText.Text = "PLAY";
             PlayIcon.Data = Geometry.Parse("M0,0 L14,8 L0,16 Z");
             bool gameKind = cur != null && cur.Kind != "custom";
@@ -2112,7 +2124,9 @@ namespace Ember
                 started = DateTime.Now;
                 foreach (var n in notes) ToastMsg(n, false);
                 if (notes.Count == 0) ToastMsg($"Started {IOPath.GetFileName(psi.FileName)}");
+                SessionStarted();
                 UpdatePlayState();
+                IgnitePlay();
             }
             catch (Exception ex)
             {
@@ -2126,6 +2140,7 @@ namespace Ember
             int code = 0;
             try { code = proc.ExitCode; } catch { }
             var ran = DateTime.Now - started;
+            SessionEnded(code);
             try { if (logWriter != null) lock (logWriter) { logWriter.WriteLine($"scarlet: exit {code} after {ran:hh\\:mm\\:ss}"); logWriter.Dispose(); } } catch { }
             logWriter = null;
             proc = null;
@@ -2138,6 +2153,7 @@ namespace Ember
         {
             tick++;
             if (Busy) PlayHint.Text = $"Running  ·  {DateTime.Now - started:h\\:mm\\:ss}  ·  pid {proc.Id}";
+            if (Busy && tick % 2 == 0) UpdatePerf();
             if (tick % 2 == 0)
             {
                 bool ext;
