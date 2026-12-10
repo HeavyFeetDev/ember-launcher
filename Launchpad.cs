@@ -777,12 +777,22 @@ namespace Ember
             look.Children.Add(Row("Motion", "Auto follows Windows' \"Animation effects\" setting. Reduced keeps Ember still: no drifting glows, parallax, zoom or slide-ins.",
                 Combo(new[] { "Auto", "Full", "Reduced" }, char.ToUpperInvariant(config.Motion[0]) + config.Motion.Substring(1), false, v =>
                 { config.Motion = v.ToLowerInvariant(); SaveConfig(); ambientOn = !ambientOn; UpdateAmbient(); ToastMsg($"Motion: {v}"); }, 180)));
+            var musicRow = new StackPanel { Orientation = Orientation.Horizontal };
+            var vol = Combo(new[] { "20%", "40%", "60%", "80%", "100%" }, $"{config.MusicVolume}%", false, v =>
+            { config.MusicVolume = int.Parse(v.TrimEnd('%')); SaveConfig(); LauncherMusic.SetVolume(config.MusicVolume / 100.0); }, 100);
+            var mus = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = config.Music, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            mus.Click += (s, e) => { config.Music = mus.IsChecked == true; SaveConfig(); UpdateMusic(); };
+            musicRow.Children.Add(vol); musicRow.Children.Add(mus);
+            look.Children.Add(Row("Launcher music", "Ember's theme, on a seamless loop. Pauses while you play or when Ember is minimized, and picks up where it left off.", musicRow));
             var snd = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = config.Sounds };
             snd.Click += (s, e) => { config.Sounds = snd.IsChecked == true; SaveConfig(); PlaySound("chime"); };
             look.Children.Add(Row("Sounds", "Soft sounds for igniting Play, switching tabs, finished installs and screenshots. Made by Ember itself, very quiet.", snd));
             behave.Children.Add(Row("While playing", "What Ember does when a game starts. Mini bar: a small glass bar with the build, time, FPS and Stop, instead of the full window.",
                 Combo(new[] { "Keep open", "Minimize", "Mini bar" }, config.WhilePlaying == "minimize" ? "Minimize" : config.WhilePlaying == "minibar" ? "Mini bar" : "Keep open", false, v =>
                 { config.WhilePlaying = v == "Minimize" ? "minimize" : v == "Mini bar" ? "minibar" : "keep"; SaveConfig(); ToastMsg($"While playing: {v}"); }, 180)));
+            var pad = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = config.Gamepad };
+            pad.Click += (s, e) => { config.Gamepad = pad.IsChecked == true; SaveConfig(); UpdatePadTimer(); ToastMsg(config.Gamepad ? "Controller on" : "Controller off"); };
+            behave.Children.Add(Row("Controller", "Drive Ember with an Xbox controller: D-pad or stick to move, A to press, B back, LB/RB tabs, LT/RT builds, Start to play, Y to search, View for Discover. Only read while Ember is the focused window.", pad));
             behave.Children.Add(Row("Screenshot key", "Captures the game while it runs, into the fork's screenshots folder; they show on the Gallery tab.",
                 Combo(new[] { "F12", "Ctrl+F12", "F11", "off" }, config.ScreenshotKey, false, v =>
                 { config.ScreenshotKey = v; SaveConfig(); hotkeyOn = !hotkeyOn; UpdateShotKey(); ToastMsg(v == "off" ? "Screenshot key off" : $"Screenshot key: {v}"); }, 180)));

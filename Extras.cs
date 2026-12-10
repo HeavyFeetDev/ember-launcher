@@ -384,6 +384,7 @@ namespace Ember
                 return;
             }
             SaveConfig();
+            LauncherMusic.Stop();
             discord.Dispose();
             if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; }
         }

@@ -183,6 +183,7 @@ namespace Ember
         /// nothing animates and Ember draws nothing at all.
         void UpdateAmbient()
         {
+            UpdateMusic();
             bool want = forceAmbient || !snapshot && !ReducedMotion && IsLoaded && IsVisible && WindowState != WindowState.Minimized && IsActive && !Busy && !externalRunning;
             if (want == ambientOn) return;
             ambientOn = want;

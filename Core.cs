@@ -55,7 +55,10 @@ namespace Ember
         public string WhilePlaying { get; set; } = "keep";                   // keep | minimize | minibar
         public bool Sounds { get; set; } = false;
         public string Motion { get; set; } = "auto";                         // auto | full | reduced
-        public string LastPlayedId { get; set; }                             // the build Play was last pressed for
+        public string LastPlayedId { get; set; }
+        public bool Gamepad { get; set; } = true;                            // Xbox controller navigation
+        public bool Music { get; set; } = false;                             // launcher music (built-in loop)
+        public int MusicVolume { get; set; } = 40;                           // percent                             // the build Play was last pressed for
 
         /// Builds in the order they were last started (the one just started first, even before its session is recorded).
         public List<Profile> RecentProfiles() => Profiles

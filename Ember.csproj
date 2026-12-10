@@ -9,7 +9,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>Ember</AssemblyName>
     <RootNamespace>Ember</RootNamespace>
-    <Version>1.7.1</Version>
+    <Version>1.8.0</Version>
     <Product>Ember</Product>
     <ApplicationIcon>ember.ico</ApplicationIcon>
   </PropertyGroup>
@@ -19,6 +19,7 @@
     <Resource Include="Fonts\*.ttf" />
     <EmbeddedResource Include="catalog\mods.json" LogicalName="catalog.mods.json" />
     <EmbeddedResource Include="LICENSE" LogicalName="LICENSE.txt" />
+    <EmbeddedResource Include="Sounds\launcher-music.wav" LogicalName="music.wav" />
   </ItemGroup>
 
 </Project>

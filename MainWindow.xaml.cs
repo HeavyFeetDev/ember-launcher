@@ -156,6 +156,7 @@ namespace Ember
             Select(config.Profiles.FirstOrDefault(p => p.Id == config.SelectedId) ?? config.Profiles.FirstOrDefault());
             var a = Environment.GetCommandLineArgs();
             InitLaunchpad();
+            InitGamepad();
             if (!snapshot && a.Contains("--play")) _ = Dispatcher.BeginInvoke(new Action(() => HandleArgs(a, false)), DispatcherPriority.ApplicationIdle);
 
             // Ember.exe --install owner/repo [tag]: install headlessly (newest release without a tag) and quit.
@@ -233,6 +234,17 @@ namespace Ember
                 if (cur?.ForkId != null && cur.Kind != "custom" && !NoArt) { await ForkArt.Ensure(cur.ForkId); lastPalette = null; RenderHero(); }
                 var sc = Array.IndexOf(a, "--scroll");
                 if (sc >= 0 && sc + 1 < a.Length) { PageScroll.UpdateLayout(); PageScroll.ScrollToVerticalOffset(double.Parse(a[sc + 1])); PageScroll.UpdateLayout(); }
+                if (a.Contains("--music-test")) File.WriteAllText(a[j + 1] + ".txt", await LauncherMusic.SilentTest(21));
+                if (a.Contains("--pad-test"))
+                {
+                    string Name(object o) => o is FrameworkElement fe ? $"{fe.GetType().Name}({(fe as ContentControl)?.Content as string ?? (fe as TextBox)?.Text ?? fe.Name}){(SidebarBorder.IsAncestorOf(fe) ? "[side]" : Page.IsAncestorOf(fe) ? "[page]" : "[other]")}@y{(int)fe.TranslatePoint(new Point(0, 0), PageScroll).Y}" : "none";
+                    var trail = new System.Collections.Generic.List<string>();
+                    for (int k = 0; k < 3; k++) { PadMove("down"); await Task.Delay(60); trail.Add(Name(Keyboard.FocusedElement ?? FocusManager.GetFocusedElement(this))); }
+                    StepTab(1); await Task.Delay(300); trail.Add("tab=" + page);
+                    for (int k = 0; k < 4; k++) { PadMove("down"); await Task.Delay(60); trail.Add(Name(Keyboard.FocusedElement ?? FocusManager.GetFocusedElement(this))); }
+                    string xi; try { xi = XInputGetState(0, out _) == 0 ? "controller 0 connected" : "xinput ok, no controller in slot 0"; } catch (Exception ex) { xi = "xinput failed: " + ex.GetType().Name; }
+                    File.WriteAllText(a[j + 1] + ".txt", string.Join(" -> ", trail) + Environment.NewLine + xi);
+                }
                 if (a.Contains("--viewer") && cur != null) { var sh = Shots(cur); if (sh.Count > 0) OpenViewer(sh, 0); }
                 var pq = Array.IndexOf(a, "--palette");
                 if (pq >= 0 && pq + 1 < a.Length) OpenPalette(a[pq + 1]);
@@ -615,6 +627,8 @@ namespace Ember
                 AddChip("Pipeline wait", O("pipeline_wait"));
                 var played = config.Sessions.Where(x => x.ProfileId == cur.Id).Sum(x => x.Seconds);
                 if (played > 0) AddChip("Played", Dur(played));
+                var lastRun = config.Sessions.Where(x => cur.ForkId != null ? string.Equals(x.ForkId, cur.ForkId, StringComparison.OrdinalIgnoreCase) : x.ProfileId == cur.Id).OrderByDescending(x => x.Start).FirstOrDefault();
+                if (lastRun != null) AddChip("Last played", Ago(lastRun.Start.AddSeconds(lastRun.Seconds)));
             }
             else
             {
@@ -1328,6 +1342,8 @@ namespace Ember
             var sup = new StackPanel();
             sup.Children.Add(Row("Support Ember", "Ember is free and open source. If it saved you time, a coffee keeps it going.", Btn("☕  Buy me a coffee", () => OpenUrl(SelfUpdate.Support), accent: true, margin: new Thickness(0))));
             sup.Children.Add(Row("Source code", $"github.com/{SelfUpdate.Repo} · GPL-3.0", Btn("Open GitHub", () => OpenUrl("https://github.com/" + SelfUpdate.Repo), margin: new Thickness(0))));
+            sup.Children.Add(Row("Music", "Ember's theme: an original track by HeavyFeet. Turn it on under Appearance > Launcher music.",
+                new TextBlock { Text = "♪  HeavyFeet", FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x6F, 0xA8)), VerticalAlignment = VerticalAlignment.Center }));
             Page.Children.Add(Card("About", null, sup));
 
             // Installed copies (EmberSetup): the same uninstaller as Windows' Apps list.

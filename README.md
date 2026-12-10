@@ -75,6 +75,10 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - **Gallery**: press **F12** while playing (or Ctrl+F12, F11, or off) to capture the game into the fork's folder; Xbox Game Bar captures show too. Full-window viewer with Copy and Show in folder.
 - A **downloads panel** for installs, mods and components; optional quiet **sounds** made by Ember itself (off by default); **Motion: Reduced** for a still Ember (or Auto, following Windows).
 
+**Controller and music**
+- **Xbox controller**: D-pad or stick to move (a glowing ring shows where), A to press, B back, LB/RB tabs, LT/RT builds, Start to play, Y to search, View for Discover. Only read while Ember is the focused window.
+- **Ember's theme** by HeavyFeet (Settings > Launcher music, off by default): a seamless loop that pauses while you play and when Ember is minimized.
+
 **When something goes wrong**
 - After a run that ends with an error: the warnings and errors from the log, **Zip logs for a report** (your Windows user name removed) and a link to the fork's issues.
 
@@ -156,6 +160,7 @@ Ember is free and open source, built and tested on a Radeon PC in spare time. If
 
 ## Credits
 
+- Ember's theme music (Settings > Launcher music): an original track by **HeavyFeet**.
 - Live data: [PortWatch](https://portwatch-vi.xyz) community reports.
 - Community save packs: the `saves` folder of [isaac-btw/AmericasLauncher](https://github.com/isaac-btw/AmericasLauncher/tree/HEAD/saves).
 - Mods in the catalog belong to their authors; each entry links to its repository and license.
