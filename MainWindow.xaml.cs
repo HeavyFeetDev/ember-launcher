@@ -958,6 +958,8 @@ namespace Ember
             var opts = p.ReadOptions();
             if (defaults.Count == 0) { Page.Children.Add(Empty("Runner options", "This version's bin\\launch.ps1 could not be read, so its options are unknown.")); return; }
             Page.Children.Add(Banner("Changes apply at the next launch. A newly installed version starts with these options carried over."));
+            if (opts.TryGetValue("hdr", out var hdrOn) && hdrOn == "on" && !BuildInfo.HdrOutput(cur.Exe))
+                Page.Children.Add(Banner($"HDR is on, but the selected build ({IOPath.GetFileName(cur.Exe)}) lacks the HDR fix for frame generation (its picture goes black), so Ember starts it in SDR. Pick larp.aniso-hdr.exe on the Builds tab to play in HDR."));
 
             FrameworkElement OptRow(string k)
             {

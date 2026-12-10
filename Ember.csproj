@@ -9,7 +9,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>Ember</AssemblyName>
     <RootNamespace>Ember</RootNamespace>
-    <Version>1.5.0</Version>
+    <Version>1.5.1</Version>
     <Product>Ember</Product>
     <ApplicationIcon>ember.ico</ApplicationIcon>
   </PropertyGroup>

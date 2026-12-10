@@ -305,6 +305,24 @@ namespace Ember
         public DateTime Modified;
 
         static readonly Dictionary<string, BuildInfo> cache = new Dictionary<string, BuildInfo>();
+        static readonly Dictionary<string, bool> hdrOut = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        /// Whether a larp build shows HDR correctly with frame generation: it makes the HDR10 plane the base and lays
+        /// the generated frames over it. Builds without that (the official amd-4.6.1 larp.exe) show a black screen.
+        public static bool HdrOutput(string exe)
+        {
+            try
+            {
+                var fi = new FileInfo(exe);
+                var key = $"{exe}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}";
+                lock (hdrOut) if (hdrOut.TryGetValue(key, out var hit)) return hit;
+                var t = Encoding.Latin1.GetString(File.ReadAllBytes(exe));
+                bool ok = t.Contains("the plane in the HDR10 colour space is the base");
+                lock (hdrOut) hdrOut[key] = ok;
+                return ok;
+            }
+            catch { return true; }
+        }
         static readonly Regex VersionRx = new Regex(@"amd-\d+\.\d+(?:\.\d+)?(?:-[a-z0-9]+)*", RegexOptions.Compiled);
 
         public static BuildInfo Read(string path)
@@ -457,7 +475,13 @@ namespace Ember
             if (Opt("compile_threads", "default") != "default") Set("LARP_PRELOAD_THREADS", Opt("compile_threads", ""));
             if (Opt("leave_out", "none") != "none") Set("LARP_LEAVE_OUT", Opt("leave_out", ""));
             if (Opt("fg_hudless", "on") == "off") Set("LARP_FG_HUDLESS", "0");
-            if (Opt("hdr", "off") == "on") Set("LARP_HDR", "1");
+            if (Opt("hdr", "off") == "on")
+            {
+                // Only builds that also present in HDR10 can take it: one that only tells the game "HDR" renders
+                // HDR values into an SDR picture, which shows black (the official amd-4.6.1 larp.exe does that).
+                if (BuildInfo.HdrOutput(exe)) Set("LARP_HDR", "1");
+                else notes.Add($"HDR is on in this version's options, but {System.IO.Path.GetFileName(exe)} lacks the HDR fix for frame generation (its picture goes black), so it starts in SDR. larp.aniso-hdr.exe has the fix.");
+            }
             if (Opt("hdr_paper_white", "default") != "default") Set("LARP_HDR_PAPER_WHITE", Opt("hdr_paper_white", ""));
             if (Opt("hdr_max_nits", "default") != "default") Set("LARP_HDR_MAX_NITS", Opt("hdr_max_nits", ""));
             if (Opt("heap_nonuniform", "default") != "default") Set("LARP_HEAP_NONUNIFORM", Opt("heap_nonuniform", ""));
