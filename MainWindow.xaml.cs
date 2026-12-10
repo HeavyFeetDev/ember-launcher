@@ -41,7 +41,7 @@ namespace Ember
 
         static readonly string[] FeaturedSettings =
         {
-            "resolution", "frame_rate", "upscaler", "upscaler_mode", "upscaler_sharpening", "frame_generation",
+            "picture_mode", "resolution", "display_mode", "frame_rate", "upscaler", "fsr_version", "upscaler_mode", "upscaler_sharpening", "frame_generation",
             "frame_generator", "antilag2", "exposure", "borderless", "texture_detail", "taa", "motion_blur",
         };
 
@@ -112,7 +112,7 @@ namespace Ember
         {
             InitializeComponent();
             var args = Environment.GetCommandLineArgs();
-            snapshot = args.Contains("--snapshot") || args.Contains("--install") || args.Contains("--uninstall");
+            snapshot = args.Contains("--snapshot") || args.Contains("--install") || args.Contains("--uninstall") || args.Contains("--launch-plan");
             if (snapshot)
             {
                 WindowStartupLocation = WindowStartupLocation.Manual;
@@ -182,6 +182,36 @@ namespace Ember
                 var rec = Store.Installed(a[ui + 1]).FirstOrDefault(r => r.Tag == a[ui + 2]);
                 if (rec == null) File.AppendAllText(logFile, "UNINSTALL FAIL not installed" + Environment.NewLine);
                 else { await UninstallVersion(rec, headless: true); File.AppendAllText(logFile, $"UNINSTALL {(Directory.Exists(rec.Dir) ? "FAIL" : "OK")} fork-dir-left={Directory.Exists(Store.ForkDir(rec.Repo))}" + Environment.NewLine); }
+                Close();
+                return;
+            }
+            // Test switches: --select owner/repo opens that fork's newest version; --launch-plan <file> writes what
+            // Play would start (program, arguments, LARP_/VICTORY_ variables) without starting it, then quits.
+            var sel = Array.IndexOf(a, "--select");
+            if (sel >= 0 && sel + 1 < a.Length)
+            {
+                var pick = config.Profiles.Where(x => string.Equals(x.ForkId, a[sel + 1], StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => x.Tag).FirstOrDefault();
+                if (pick != null) Select(pick);
+            }
+            var lp = Array.IndexOf(a, "--launch-plan");
+            if (lp >= 0 && lp + 1 < a.Length)
+            {
+                var sbp = new StringBuilder();
+                try
+                {
+                    var notes = new List<string>();
+                    var psi = cur.Kind == "larp" ? Launch.ForLarp(cur, Paths, notes) : cur.Kind == "exe" ? Launch.ForExe(cur, config.GameDir, notes) : Launch.ForCustom(cur);
+                    sbp.AppendLine($"profile {cur.ForkId} {cur.Tag} engine={ExeEngine.Of(cur) ?? cur.Kind}");
+                    sbp.AppendLine($"file {psi.FileName}");
+                    sbp.AppendLine($"args {psi.Arguments}");
+                    foreach (var kv in psi.Environment.Where(k => k.Key.StartsWith("LARP_") || k.Key.StartsWith("VICTORY_") || k.Key.StartsWith("BOGDY_")).OrderBy(k => k.Key)) sbp.AppendLine($"env {kv.Key}={kv.Value}");
+                    foreach (var n in notes) sbp.AppendLine("note " + n);
+                    sbp.AppendLine($"saves {Saves.DataDir(cur)}");
+                    if (ExeEngine.Of(cur) != null) sbp.AppendLine($"settings {ExeEngine.Paths(cur).SettingsIni}");
+                }
+                catch (Exception ex) { sbp.AppendLine("error " + ex.Message); }
+                File.WriteAllText(a[lp + 1], sbp.ToString());
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);   // closing inside Loaded breaks the window chrome
                 Close();
                 return;
             }
@@ -527,7 +557,10 @@ namespace Ember
             {
                 HeroSub.Text = cur.Exe;
                 AddChip("Type", cur.Kind == "exe" ? "Fork program" : "Program");
-                if (!string.IsNullOrWhiteSpace(cur.ExtraArgs)) AddChip("Args", cur.ExtraArgs.Length > 44 ? cur.ExtraArgs.Substring(0, 44) + "…" : cur.ExtraArgs);
+                var startScript = cur.Kind == "exe" && cur.ExtraArgs == "run \"{game}\" --execute" ? Launch.StartScript(cur.Exe) : null;
+                if (startScript != null) AddChip("Starts with", IOPath.GetFileName(startScript));
+                else if (ExeEngine.Of(cur) == "larp") AddChip("Engine", "larp");
+                else if (!string.IsNullOrWhiteSpace(cur.ExtraArgs)) AddChip("Args", cur.ExtraArgs.Length > 44 ? cur.ExtraArgs.Substring(0, 44) + "…" : cur.ExtraArgs);
             }
             if (!string.IsNullOrWhiteSpace(cur.ExtraEnv)) AddChip("Env", $"{cur.ExtraEnv.Split('\n').Count(l => l.Contains('='))} extra");
             UpdatePlayState();
@@ -883,11 +916,14 @@ namespace Ember
 
         void RenderGraphics()
         {
-            if (cur.Kind != "larp") { Page.Children.Add(Empty("Graphics", "This fork keeps its own settings (in the game or its own files); Ember edits larp packages' settings.ini.")); return; }
-            var p = Paths;
+            var engine = ExeEngine.Of(cur);
+            if (cur.Kind != "larp" && engine == null) { Page.Children.Add(Empty("Graphics", "This fork keeps its own settings (in the game or its own files); Ember edits the settings.ini of builds it knows.")); return; }
+            var p = cur.Kind == "larp" ? Paths : ExeEngine.Paths(cur);
+            var menuKey = engine == "script" ? "F1" : "F10";
             var doc = IniDoc.Load(p.SettingsIni);
-            if (doc.Entries.Count == 0) { Page.Children.Add(Empty("No settings.ini yet", $"Start the game once; it writes {p.SettingsIni}. All versions of this fork share it.")); return; }
-            if (Busy) Page.Children.Add(Banner("The game is running. F10 writes this file too, so a change here may be overwritten — change it in F10 or after closing."));
+            if (doc.Entries.Count == 0) { Page.Children.Add(Empty("No settings.ini yet", $"Start the game once from Ember; it writes {p.SettingsIni}. All versions of this fork share it.")); return; }
+            if (Busy && running == cur) Page.Children.Add(Banner($"The game is running. Its {menuKey} menu writes this file too, so a change here may be overwritten — change it in {menuKey} or after closing."));
+            else Page.Children.Add(Banner($"The same settings as the in-game {menuKey} menu, shared by every version of this fork."));
 
             FrameworkElement EntryRow(IniEntry e) => Row(e.Title, e.Description,
                 Combo(e.Values, e.Value, e.FreeForm, v => { doc.Set(e.Key, v); ToastMsg($"{e.Title}: {v}"); RenderHero(); }), e.Key);
@@ -914,6 +950,7 @@ namespace Ember
 
         void RenderRunner()
         {
+            if (cur.Kind == "exe" && ExeEngine.Of(cur) != null) { RenderExeRunner(); return; }
             if (cur.Kind != "larp") { Page.Children.Add(Empty("Runner", "Only larp packages have options.ini. For this fork, use launch arguments and environment on the Profile tab.")); return; }
             var p = Paths;
             var defaults = p.OptionDefaults();
@@ -940,6 +977,49 @@ namespace Ember
             foreach (var k in defaults.Keys.Where(k => !FeaturedOptions.Contains(k)).OrderBy(k => k))
                 if (Matches(k, IniDoc.Pretty(k))) rest.Children.Add(OptRow(k));
             if (rest.Children.Count > 0) Page.Children.Add(Card("All runner options", null, rest));
+        }
+
+        bool fetching;
+
+        /// Launch options of a one-program build Ember knows (MiniXS, victory-bogdy), kept in the profile.
+        void RenderExeRunner()
+        {
+            var prof = cur;
+            Page.Children.Add(Banner("Changes apply at the next launch. Picture settings (resolution, upscaler, frame generation) are on the Graphics tab."));
+            var sp = new StackPanel();
+            foreach (var o in ExeEngine.Options(prof))
+            {
+                if (!Matches(o.Key, o.Title, o.Help)) continue;
+                var key = o.Key;
+                sp.Children.Add(Row(o.Title, o.Help, Combo(o.Values, ExeEngine.Opt(prof, key), o.Editable, v =>
+                {
+                    v = (v ?? "").Trim().ToLowerInvariant();
+                    if (o.Editable && v != o.Default && !o.Values.Contains(v) && !System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d{3,6}$")) { ToastMsg($"{o.Title}: a number of MB, or one of the listed values", false); RenderPage(); return; }
+                    if (v == o.Default) prof.ExeOptions.Remove(key); else prof.ExeOptions[key] = v;
+                    SaveConfig(); ToastMsg($"{o.Title}: {v}");
+                }), key));
+            }
+            if (sp.Children.Count > 0) Page.Children.Add(Card("Launch options", ExeEngine.Of(prof) == "script" ? "Passed to the build's own start script." : "Passed to the build at every launch.", sp));
+
+            if (ExeEngine.Of(prof) == "larp")
+            {
+                var comp = new StackPanel();
+                bool fsr = ExeEngine.FsrDir(prof.Exe) != null, d3d = ExeEngine.HasD3D12(prof.Exe);
+                comp.Children.Add(Row("AMD FSR", fsr ? "Installed: upscaling and FSR frame generation are available." : "Missing: the game runs without upscaling or frame generation.", new TextBlock { Text = fsr ? "Installed" : "Missing", Foreground = (Brush)FindResource(fsr ? "Good" : "Accent"), VerticalAlignment = VerticalAlignment.Center }));
+                comp.Children.Add(Row("DirectX 12 runtime", d3d ? "Microsoft's Agility SDK beside the build." : "Missing: Windows' own (older) DirectX 12 runtime is used.", new TextBlock { Text = d3d ? "Installed" : "Missing", Foreground = (Brush)FindResource(d3d ? "Good" : "Accent"), VerticalAlignment = VerticalAlignment.Center }));
+                FrameworkElement action = null;
+                if ((!fsr || !d3d) && ExeEngine.CanFetch(prof.Exe))
+                    action = Btn(fetching ? "Downloading…" : "Download missing", async () =>
+                    {
+                        if (fetching) return;
+                        if (Busy && running == prof) { ToastMsg("Close the game first", false); return; }
+                        fetching = true; RenderPage();
+                        try { foreach (var line in await ExeEngine.FetchComponents(prof.Exe)) ToastMsg(line, !line.Contains("failed")); }
+                        catch (Exception ex) { ToastMsg(ex.Message, false); }
+                        finally { fetching = false; if (page == "Runner") RenderPage(); }
+                    }, accent: true);
+                Page.Children.Add(Card("Components", "Downloaded by the build itself from AMD and Microsoft, into its own folder.", comp, action));
+            }
         }
 
         // ---------------- Profile ----------------
@@ -2100,7 +2180,7 @@ namespace Ember
                 }
                 else if (cur.Kind == "exe")
                 {
-                    psi = Launch.ForExe(cur, config.GameDir);
+                    psi = Launch.ForExe(cur, config.GameDir, notes);
                     var logs = IOPath.Combine(cur.RunnerDir, "logs");
                     Directory.CreateDirectory(logs);
                     log = IOPath.Combine(logs, "play.log");

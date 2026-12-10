@@ -41,7 +41,9 @@ namespace Ember
         /// Where a version's game data lives: the fork's shared data\ for larp packages, %LOCALAPPDATA%\victory\data
         /// for VIctory-style programs.
         public static string DataDir(Profile p) =>
-            p.Kind == "larp" ? RunnerPaths.For(p.RunnerDir).DataDir : Path.Combine(VictoryHome, "data");
+            p.Kind == "larp" ? RunnerPaths.For(p.RunnerDir).DataDir
+            : ExeEngine.Of(p) != null ? ExeEngine.Paths(p).DataDir
+            : Path.Combine(VictoryHome, "data");
 
         public static string BackupDir(Profile p) => Path.Combine(Store.ForkDir(p.ForkId ?? "programs"), "save-backups");
 

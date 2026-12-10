@@ -145,7 +145,7 @@ namespace Ember
                 Shutdown();
                 return;
             }
-            bool tool = e.Args.Any(a => a == "--snapshot" || a == "--install" || a == "--uninstall")
+            bool tool = e.Args.Any(a => a == "--snapshot" || a == "--install" || a == "--uninstall" || a == "--launch-plan")
                         && Environment.GetEnvironmentVariable("EMBER_UPDATE_TEST") != "1";
             if (!tool)
             {

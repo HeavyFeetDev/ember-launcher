@@ -262,6 +262,12 @@ namespace Ember
                 rec.Dir = dir;
                 rec.Sha256 = FullSha(rec.ExePath);
                 rec.Save();
+                // Builds on larp's engine that ship as a bare exe (MiniXS) fetch AMD FSR and the D3D12 runtime themselves.
+                if (rec.Kind == "exe" && ExeEngine.OfExe(rec.ExePath) == "larp" && ExeEngine.CanFetch(rec.ExePath))
+                {
+                    progress.Report(("Downloading AMD FSR and the DirectX 12 runtime", 0.97));
+                    try { await ExeEngine.FetchComponents(rec.ExePath); } catch { }
+                }
                 progress.Report(($"Installed {rel.Tag}", 1));
                 return rec;
             }

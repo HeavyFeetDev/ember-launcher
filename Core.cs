@@ -25,6 +25,7 @@ namespace Ember
         public string Accent { get; set; } = "#FF2E63";
         public string ForkId { get; set; }                // the GitHub repo of an installed version
         public string Tag { get; set; }
+        public Dictionary<string, string> ExeOptions { get; set; } = new Dictionary<string, string>();   // one-program builds: Runner tab
 
         public string Subtitle =>
             Kind == "larp"
@@ -542,31 +543,69 @@ namespace Ember
         }
 
         /// A one-program fork (VIctory-style): its exe with the profile's argument template, {game} the game's exe.
-        public static ProcessStartInfo ForExe(Profile prof, string gameDir)
+        /// Builds Ember knows (see ExeEngine) get the fork's data and per-build cache folders and the Runner tab's options.
+        public static ProcessStartInfo ForExe(Profile prof, string gameDir, List<string> notes = null)
         {
             var title = System.IO.Path.Combine(gameDir ?? "", "game_scarlett_master.exe");
             if (!File.Exists(title)) throw new InvalidOperationException($"No game at {title}. Set the game folder in the Profile tab.");
             if (!File.Exists(prof.Exe)) throw new InvalidOperationException($"The program {prof.Exe} is missing.");
             var template = string.IsNullOrWhiteSpace(prof.ExtraArgs) ? "run \"{game}\" --execute" : prof.ExtraArgs;
-            var script = template == "run \"{game}\" --execute" ? StartScript(prof.Exe) : null;
+            bool plain = template == "run \"{game}\" --execute";
+            var kind = plain ? ExeEngine.Of(prof) : null;
+            RunnerPaths paths = null;
+            string cacheDir = null;
+            if (kind != null)
+            {
+                paths = ExeEngine.Paths(prof);
+                if (ExeEngine.LastAdopt != null) { notes?.Add(ExeEngine.LastAdopt); ExeEngine.LastAdopt = null; }
+                cacheDir = BuildCache.Prepare(paths, prof.Exe, notes);
+            }
+            string O(string k) => ExeEngine.Opt(prof, k);
+
+            var script = plain ? StartScript(prof.Exe) : null;
             if (script != null)
             {
-                // The package's own start script sets what the engine needs (upscaler paths, cache and data folders,
-                // tuning switches): run it the way its README says, with the game folder and our log folder.
+                // The package's own start script sets what the engine needs (upscaler paths, tuning switches):
+                // run it the way its README says, with the game folder, our log, data and cache folders.
                 var text = File.ReadAllText(script);
+                bool Has(string param) => Regex.IsMatch(text, @"\$" + param + @"\b", RegexOptions.IgnoreCase);
                 var a = new StringBuilder($"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" -GameDirectory \"{gameDir.TrimEnd('\\')}\"");
-                if (Regex.IsMatch(text, @"\$LogDirectory\b", RegexOptions.IgnoreCase))
-                    a.Append($" -LogDirectory \"{System.IO.Path.Combine(prof.RunnerDir, "logs")}\"");
-                if (prof.Intro && Regex.IsMatch(text, @"\[switch\]\s*\$Intro\b", RegexOptions.IgnoreCase)) a.Append(" -Intro");
+                if (Has("LogDirectory")) a.Append($" -LogDirectory \"{System.IO.Path.Combine(prof.RunnerDir, "logs")}\"");
+                if (kind == "script" && Has("DataDirectory")) a.Append($" -DataDirectory \"{paths.DataDir}\"");
+                if (kind == "script" && Has("CacheDirectory")) a.Append($" -CacheDirectory \"{cacheDir}\"");
+                var console = O("console");
+                if (console != null) a.Append(" -Console ").Append(console);
+                var intro = O("intro");
+                if ((intro == "play" || (intro == null && prof.Intro)) && Regex.IsMatch(text, @"\[switch\]\s*\$Intro\b", RegexOptions.IgnoreCase)) a.Append(" -Intro");
                 var ps = new ProcessStartInfo("powershell.exe", a.ToString())
                 {
                     WorkingDirectory = System.IO.Path.GetDirectoryName(script),
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 };
+                var vs = O("vram_saving");
+                if (vs == "on") ps.Environment["VICTORY_VRAM_SAVING"] = "1"; else if (vs == "off") ps.Environment["VICTORY_VRAM_SAVING"] = "0";
+                var sb = O("stream_budget");
+                if (sb == "title") ps.Environment["VICTORY_STREAM_BUDGET_MB"] = "0";
+                else if (sb != null && Regex.IsMatch(sb, @"^\d+$")) ps.Environment["VICTORY_STREAM_BUDGET_MB"] = sb;
                 ApplyExtra(ps.Environment, prof.ExtraEnv);
                 return ps;
             }
-            var psi = new ProcessStartInfo(prof.Exe, template.Replace("{game}", title).Replace("{gamedir}", gameDir))
+
+            var args = template.Replace("{game}", title).Replace("{gamedir}", gameDir);
+            if (kind == "larp")
+            {
+                var b = new StringBuilder(args);
+                var console = O("console");
+                if (console == "series-x" || console == "series-s") b.Append(" --console ").Append(console);
+                var sb = O("stream_budget");
+                if (sb == "title" || (sb != null && Regex.IsMatch(sb, @"^\d+$"))) b.Append(" --stream-budget ").Append(sb);
+                var cb = O("card_budget");
+                if (cb != null && Regex.IsMatch(cb, @"^\d+$")) b.Append(" --card-budget ").Append(cb);
+                b.Append(" --");
+                if (O("intro") != "play") b.Append(" -skipToIIS");
+                args = b.ToString();
+            }
+            var psi = new ProcessStartInfo(prof.Exe, args)
             {
                 WorkingDirectory = System.IO.Path.GetDirectoryName(prof.Exe),
                 UseShellExecute = false,
@@ -574,6 +613,20 @@ namespace Ember
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
+            if (kind == "larp")
+            {
+                var env = psi.Environment;
+                foreach (var k in env.Keys.Where(k => k.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase)).ToList()) env.Remove(k);
+                env["LARP_GAME_DIR"] = gameDir;
+                env["LARP_CACHE_DIR"] = cacheDir;
+                env["LARP_DATA_DIR"] = paths.DataDir;
+                var fsr = ExeEngine.FsrDir(prof.Exe);
+                if (fsr != null) env["LARP_FSR_PATH"] = fsr;
+                else notes?.Add("AMD FSR is not installed for this build, so it runs without upscaling or frame generation. The Runner tab can download it.");
+                if (O("hdr") == "on") env["LARP_HDR"] = "1";
+                if (O("hdr_paper_white") is string pw && pw != "default") env["LARP_HDR_PAPER_WHITE"] = pw;
+                if (O("hdr_max_nits") is string mn && mn != "default") env["LARP_HDR_MAX_NITS"] = mn;
+            }
             ApplyExtra(psi.Environment, prof.ExtraEnv);
             return psi;
         }
