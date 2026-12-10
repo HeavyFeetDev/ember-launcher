@@ -1329,6 +1329,19 @@ namespace Ember
             sup.Children.Add(Row("Support Ember", "Ember is free and open source. If it saved you time, a coffee keeps it going.", Btn("☕  Buy me a coffee", () => OpenUrl(SelfUpdate.Support), accent: true, margin: new Thickness(0))));
             sup.Children.Add(Row("Source code", $"github.com/{SelfUpdate.Repo} · GPL-3.0", Btn("Open GitHub", () => OpenUrl("https://github.com/" + SelfUpdate.Repo), margin: new Thickness(0))));
             Page.Children.Add(Card("About", null, sup));
+
+            // Installed copies (EmberSetup): the same uninstaller as Windows' Apps list.
+            if (SetupInfo.IsInstalledHere())
+            {
+                var un = Btn("Uninstall Ember…", () =>
+                {
+                    if (Busy) { ToastMsg("Close the game first", false); return; }
+                    try { Process.Start(new ProcessStartInfo(Environment.ProcessPath, "--uninstall-self") { UseShellExecute = false }); }
+                    catch (Exception ex) { ToastMsg("Could not open the uninstaller: " + ex.Message, false); }
+                });
+                un.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x8E));
+                Page.Children.Add(Card("Uninstall", $"Removes Ember from {AppContext.BaseDirectory.TrimEnd('\\')}, with a choice to also delete its builds, saves and caches. Same as Windows Settings > Apps > Ember > Uninstall.", null, un));
+            }
         }
 
         // ---------------- Settings + Discord ----------------

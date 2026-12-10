@@ -20,6 +20,9 @@ namespace Ember
             };
             AppDomain.CurrentDomain.UnhandledException += (s, ex) => { if (ex.ExceptionObject is Exception x) Ember.MainWindow.LogEmberCrash(x, "background"); };
             System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, ex) => { Ember.MainWindow.LogEmberCrash(ex.Exception, "task"); ex.SetObserved(); };
+            // Setup and uninstall: the same program, its own window (EmberSetup.exe, --setup, --uninstall-self).
+            if (e.Args.Contains("--uninstall-self")) { new SetupWindow(uninstall: true).Show(); return; }
+            if (SetupInfo.IsSetupStart(e.Args)) { new SetupWindow(uninstall: false).Show(); return; }
             // Ember.exe --self-update-test: download the latest release through the updater, report, quit.
             if (e.Args.FirstOrDefault() == "--self-update-test")
             {
@@ -156,6 +159,7 @@ namespace Ember
                 var args = string.Join(" ", e.Args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
                 if (SelfUpdate.ApplyStaged(args)) { Shutdown(); return; }
             }
+            if (!tool) SetupInfo.RefreshVersion();
             new MainWindow().Show();
         }
     }

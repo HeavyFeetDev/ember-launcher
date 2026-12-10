@@ -106,9 +106,11 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 
 ## Download
 
-1. Get `Ember-<version>-win-x64.zip` from the [latest release](../../releases/latest).
-2. Unzip it anywhere you like (installed forks go into a `forks` folder next to `Ember.exe`, so pick a drive with space).
-3. Run `Ember.exe`, set your game folder in **Settings**, then open **Discover** and install a build.
+**Installer (recommended):** get `EmberSetup-<version>.exe` from the [latest release](../../releases/latest) and run it. Choose where Ember goes (no admin needed; builds you install later go in a `forks` folder there, so pick a drive with space) and whether you want desktop and Start menu shortcuts. Ember then shows up in Windows' **Apps** list, where you can uninstall it, optionally with all its builds, saves and caches. Settings has the same **Uninstall** button.
+
+**Portable:** get `Ember-<version>-win-x64.zip`, unzip it anywhere and run `Ember.exe`.
+
+Then set your game folder in **Settings**, open **Discover** and install a build. Both kinds update themselves.
 
 Windows 10 or 11, 64-bit. The release is self-contained: no .NET install needed. Building forks from source additionally needs [Git](https://git-scm.com) and [Rust](https://rustup.rs).
 
