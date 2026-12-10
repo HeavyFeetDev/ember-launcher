@@ -164,7 +164,7 @@ namespace Ember
             TabGlider.Opacity = show ? 1 : 0;
             if (!show) return;
             var p = on.TranslatePoint(new Point(0, 0), (UIElement)TabGlider.Parent);
-            var dur = TimeSpan.FromMilliseconds(animate && !snapshot ? 260 : 0);
+            var dur = TimeSpan.FromMilliseconds(animate && !snapshot && !ReducedMotion ? 260 : 0);
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             TabGliderMove.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(p.X, dur) { EasingFunction = ease });
             TabGlider.BeginAnimation(WidthProperty, new DoubleAnimation(on.ActualWidth, dur) { EasingFunction = ease });
@@ -183,7 +183,7 @@ namespace Ember
         /// nothing animates and Ember draws nothing at all.
         void UpdateAmbient()
         {
-            bool want = forceAmbient || !snapshot && IsLoaded && IsVisible && WindowState != WindowState.Minimized && IsActive && !Busy && !externalRunning;
+            bool want = forceAmbient || !snapshot && !ReducedMotion && IsLoaded && IsVisible && WindowState != WindowState.Minimized && IsActive && !Busy && !externalRunning;
             if (want == ambientOn) return;
             ambientOn = want;
             if (want)
@@ -192,6 +192,7 @@ namespace Ember
                 StartSweep();
                 LiveDot.BeginAnimation(OpacityProperty, Slow(new DoubleAnimation(1, 0.25, TimeSpan.FromSeconds(1.1)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever }));
                 if (shownArt != null) KenBurns(artOnA ? HeroArtA : HeroArtB);
+                PlayRingMotion(true);
             }
             else
             {
@@ -199,6 +200,7 @@ namespace Ember
                 (GlowB.RenderTransform as TranslateTransform)?.BeginAnimation(TranslateTransform.YProperty, null);
                 GlowA.BeginAnimation(OpacityProperty, null);
                 sweepSb?.Stop(this);
+                PlayRingMotion(false);
                 Sweep.Opacity = 0;
                 LiveDot.BeginAnimation(OpacityProperty, null);
                 foreach (var r in new[] { HeroArtA, HeroArtB })
@@ -211,7 +213,7 @@ namespace Ember
 
         void StartParallax()
         {
-            if (parallaxRunning || snapshot) return;
+            if (parallaxRunning || snapshot || ReducedMotion) return;
             parallaxRunning = true;
             CompositionTarget.Rendering += ParallaxFrame;
         }
@@ -251,7 +253,7 @@ namespace Ember
                 catch { path = null; }
             }
             shownArt = path;
-            var dur = TimeSpan.FromMilliseconds(snapshot ? 0 : 560);
+            var dur = TimeSpan.FromMilliseconds(snapshot || ReducedMotion ? 0 : 560);
             var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
             void Fade(UIElement el, double to) => el.BeginAnimation(OpacityProperty, new DoubleAnimation(to, dur) { EasingFunction = ease });
             bool has = path != null;
@@ -564,6 +566,13 @@ namespace Ember
 
         void Palette_PreviewKeyDown(object s, KeyEventArgs e)
         {
+            if (viewer?.Visibility == Visibility.Visible)
+            {
+                if (e.Key == Key.Escape) { CloseViewer(); e.Handled = true; }
+                else if (e.Key == Key.Left) { viewerStep?.Invoke(-1); e.Handled = true; }
+                else if (e.Key == Key.Right) { viewerStep?.Invoke(1); e.Handled = true; }
+                return;
+            }
             if (e.Key == Key.K && (Keyboard.Modifiers & ModifierKeys.Control) != 0) { e.Handled = true; if (paletteLayer?.Visibility == Visibility.Visible) ClosePalette(); else OpenPalette(); return; }
             if (paletteLayer?.Visibility != Visibility.Visible) return;
             if (e.Key == Key.Escape) { ClosePalette(); e.Handled = true; }

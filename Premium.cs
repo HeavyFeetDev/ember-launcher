@@ -31,8 +31,9 @@ namespace Ember
             SplashGlow.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, T(700)) { BeginTime = T(150), EasingFunction = ease });
             SplashCoreScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, 1, T(520)) { BeginTime = T(100), EasingFunction = new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseOut } });
             SplashCoreScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0, 1, T(520)) { BeginTime = T(100), EasingFunction = new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseOut } });
-            SplashMid.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(45, 0, T(520)) { BeginTime = T(380), EasingFunction = ease });
-            SplashOuter.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(60, 0, T(620)) { BeginTime = T(560), EasingFunction = ease });
+            // Each outline is traced once around the flame (dash = outline length in stroke widths) and ends solid.
+            SplashMid.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(280, 0, T(620)) { BeginTime = T(300), EasingFunction = ease });
+            SplashOuter.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(125, 0, T(700)) { BeginTime = T(480), EasingFunction = ease });
             SplashWord.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, T(420)) { BeginTime = T(900) });
             SplashTag.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, T(420)) { BeginTime = T(1050) });
             var fade = new DoubleAnimation(1, 0, T(450)) { BeginTime = T(1750), EasingFunction = ease };
@@ -44,6 +45,7 @@ namespace Ember
 
         void IgnitePlay()
         {
+            PlaySound("whoosh");
             try
             {
                 var center = PlayBtn.TranslatePoint(new Point(PlayBtn.ActualWidth / 2, PlayBtn.ActualHeight / 2), FireLayer);
@@ -138,11 +140,16 @@ namespace Ember
         // ---------------- sessions ----------------
 
         DateTime sessionStart;
+        string sessionPreset;
         SessionRec liveSession;
 
         void SessionStarted()
         {
             sessionStart = DateTime.Now;
+            config.LastPlayedId = running?.Id ?? cur?.Id;
+            SaveConfig();
+            UpdateJumpList();
+            sessionPreset = ActivePreset(running ?? cur);
             liveSession = new SessionRec
             {
                 ProfileId = running.Id, ForkId = running.ForkId, Tag = running.Tag, Start = sessionStart,
@@ -156,7 +163,8 @@ namespace Ember
             liveSession.Seconds = (DateTime.Now - liveSession.Start).TotalSeconds;
             liveSession.ExitCode = exitCode;
             var stat = ReadRun(LogPathOf(running ?? cur));
-            if (stat != null) { liveSession.AvgFps = Math.Round(stat.Value.avg, 1); liveSession.LowFps = Math.Round(stat.Value.low, 1); liveSession.Flags = stat.Value.flags; }
+            if (stat != null) { liveSession.AvgFps = Math.Round(stat.Value.avg, 1); liveSession.LowFps = Math.Round(stat.Value.low, 1); }
+            liveSession.Flags = string.Join(", ", new[] { sessionPreset != null ? "preset " + sessionPreset : null, stat?.flags }.Where(f => !string.IsNullOrEmpty(f)));
             if (liveSession.Seconds >= 20) config.Sessions.Add(liveSession);   // a start that failed at once is not a session
             if (config.Sessions.Count > 1000) config.Sessions.RemoveRange(0, config.Sessions.Count - 1000);
             liveSession = null;

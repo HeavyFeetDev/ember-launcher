@@ -155,6 +155,8 @@ namespace Ember
             UpdateAmbient();
             Select(config.Profiles.FirstOrDefault(p => p.Id == config.SelectedId) ?? config.Profiles.FirstOrDefault());
             var a = Environment.GetCommandLineArgs();
+            InitLaunchpad();
+            if (!snapshot && a.Contains("--play")) _ = Dispatcher.BeginInvoke(new Action(() => HandleArgs(a, false)), DispatcherPriority.ApplicationIdle);
 
             // Ember.exe --install owner/repo [tag]: install headlessly (newest release without a tag) and quit.
             var ii = Array.IndexOf(a, "--install");
@@ -220,7 +222,7 @@ namespace Ember
             }
             var i = Array.IndexOf(a, "--tab");
             if (i >= 0 && i + 1 < a.Length)
-                foreach (var rb in new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavStats, NavLog })
+                foreach (var rb in new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavStats, NavGallery, NavLog })
                     if (string.Equals(PageName(rb), a[i + 1], StringComparison.OrdinalIgnoreCase)) rb.IsChecked = true;
             if (i >= 0 && i + 1 < a.Length && a[i + 1].Equals("Discover", StringComparison.OrdinalIgnoreCase)) ShowDiscover();
             if (i >= 0 && i + 1 < a.Length && a[i + 1].Equals("Settings", StringComparison.OrdinalIgnoreCase)) Settings_Click(null, null);
@@ -231,6 +233,7 @@ namespace Ember
                 if (cur?.ForkId != null && cur.Kind != "custom") { await ForkArt.Ensure(cur.ForkId); lastPalette = null; RenderHero(); }
                 var sc = Array.IndexOf(a, "--scroll");
                 if (sc >= 0 && sc + 1 < a.Length) { PageScroll.UpdateLayout(); PageScroll.ScrollToVerticalOffset(double.Parse(a[sc + 1])); PageScroll.UpdateLayout(); }
+                if (a.Contains("--viewer") && cur != null) { var sh = Shots(cur); if (sh.Count > 0) OpenViewer(sh, 0); }
                 var pq = Array.IndexOf(a, "--palette");
                 if (pq >= 0 && pq + 1 < a.Length) OpenPalette(a[pq + 1]);
                 for (int k = 0; k + 1 < a.Length; k++) if (a[k] == "--expand") { expanded.Add(a[k + 1]); try { await GitHub.Releases(a[k + 1]); } catch { } }
@@ -376,6 +379,8 @@ namespace Ember
             Application.Current.Resources["StrokeSoft"] = glass ? B("#2A2A36") : B("#1A1A23");
         }
 
+        void Downloads_Click(object s, RoutedEventArgs e) => ToggleDownloads();
+
         void Min_Click(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
         void Max_Click(object s, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         void Close_Click(object s, RoutedEventArgs e) => Close();
@@ -441,7 +446,8 @@ namespace Ember
             DiscoverItem.Background = disc ? new SolidColorBrush(Color.FromRgb(0x17, 0x17, 0x1F)) : Brushes.Transparent;
             DiscoverItem.BorderBrush = disc ? (Brush)FindResource("Stroke") : Brushes.Transparent;
             DiscoverBar.Visibility = disc ? Visibility.Visible : Visibility.Collapsed;
-            if (pw != null) DiscoverSub.Text = $"{pw.Builds.Count(b => b.IsAmd)} AMD builds · updated {Ago(pw.Updated)}";
+            if (pw != null) { int nb = NewBuildCount(); DiscoverSub.Text = $"{pw.Builds.Count(b => b.IsAmd)} AMD builds · " + (nb > 0 ? $"{nb} new" : $"updated {Ago(pw.Updated)}"); }
+            UpdateJumpList();
             ProfileCount.Text = config.Profiles.Count.ToString();
             var forks = config.Profiles.Where(p => p.ForkId != null).GroupBy(p => p.ForkId.ToLowerInvariant())
                 .OrderByDescending(g => ForkScore(g.First().ForkId)).ToList();
@@ -555,6 +561,7 @@ namespace Ember
             if (!IsLoaded) return;
             page = PageName((RadioButton)s);
             SearchBox.Text = "";
+            PlaySound("tick");
             RenderPage();
         }
 
@@ -588,7 +595,7 @@ namespace Ember
                 UpdatePlayState();
                 return;
             }
-            HeroTitle.Text = cur.ForkId != null ? $"{ForkName(cur.ForkId)}  ·  {cur.Name}" : cur.Name;
+            if (cur.ForkId != null) StyleHeroTitle(ForkName(cur.ForkId), cur.Name); else HeroTitle.Text = cur.Name;
             if (cur.Kind == "larp")
             {
                 var p = Paths;
@@ -645,10 +652,14 @@ namespace Ember
 
         string lastPageKey;
 
+        string lastRenderedPage;
+
         void RenderPage()
         {
+            if (lastRenderedPage == "Discover" && page != "Discover") MarkBuildsSeen();
+            lastRenderedPage = page;
             var key = page + "|" + cur?.Id;
-            if (key != lastPageKey && !snapshot)
+            if (key != lastPageKey && !snapshot && !ReducedMotion)
             {
                 lastPageKey = key;
                 Dispatcher.BeginInvoke(new Action(Stagger), DispatcherPriority.Loaded);
@@ -666,7 +677,8 @@ namespace Ember
             if (cur == null) { Page.Children.Add(Empty("Nothing selected", "Pick a version in the library, or open Forks to download one.")); return; }
             switch (page)
             {
-                case "Builds": RenderBuilds(); break;
+                case "Builds": RenderBuilds(); WhatsNewCards(); break;
+                case "Gallery": RenderGallery(); break;
                 case "Graphics": RenderGraphics(); break;
                 case "Runner": RenderRunner(); break;
                 case "Profile": RenderProfile(); break;
@@ -987,6 +999,7 @@ namespace Ember
             if (doc.Entries.Count == 0) { Page.Children.Add(Empty("No settings.ini yet", $"Start the game once from Ember; it writes {p.SettingsIni}. All versions of this fork share it.")); return; }
             if (Busy && running == cur) Page.Children.Add(Banner($"The game is running. Its {menuKey} menu writes this file too, so a change here may be overwritten — change it in {menuKey} or after closing."));
             else Page.Children.Add(Banner($"The same settings as the in-game {menuKey} menu, shared by every version of this fork."));
+            if (string.IsNullOrEmpty(SearchBox.Text)) Page.Children.Add(PresetsCard(doc));
 
             FrameworkElement EntryRow(IniEntry e) => Row(e.Title, e.Description,
                 Combo(e.Values, e.Value, e.FreeForm, v => { doc.Set(e.Key, v); ToastMsg($"{e.Title}: {v}"); RenderHero(); }), e.Key);
@@ -1132,6 +1145,8 @@ namespace Ember
             }
             sp.Children.Add(Row("Colour", "The badge colour in the library.", swatches));
             if (cur.Kind != "custom" && cur.ForkId != null) sp.Children.Add(ArtRow());
+            var prof0 = cur;
+            sp.Children.Add(Row("Desktop shortcut", "A shortcut on your desktop that starts this build through Ember. Right-clicking Ember on the taskbar lists your builds too.", Btn("Create shortcut", () => CreateDesktopShortcut(prof0))));
 
             if (cur.Kind != "custom")
             {
@@ -1405,12 +1420,17 @@ namespace Ember
                 }, 180)));
             var fireOn = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = config.FireEffect };
             fireOn.Click += (s, e) => { config.FireEffect = fireOn.IsChecked == true; fire.Enabled = config.FireEffect; SaveConfig(); };
-            look.Children.Add(Row("Fire under the cursor", "Embers rise from the cursor over the header. Try it up there.", fireOn));
-            Page.Children.Add(Card("Appearance", null, look));
+            look.Children.Add(Row("Fire on the header", "Press on the header to light a flame, hold and drag to carry it, let go and it burns out.", fireOn));
             var behave = new StackPanel();
+            LaunchpadSettings(look, behave);
+            Page.Children.Add(Card("Appearance", null, look));
             var trayOn = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = config.TrayIcon };
             trayOn.Click += (s, e) => { config.TrayIcon = trayOn.IsChecked == true; SaveConfig(); SetupTray(); ToastMsg(config.TrayIcon ? "Closing the window now keeps Ember in the tray" : "Closing the window now quits Ember"); };
-            behave.Children.Add(Row("Keep Ember in the tray", "On: closing the window keeps Ember running in the system tray, with Play, Play without mods, Stop game and Quit on its icon. Off: closing the window quits Ember.", trayOn));
+            var trayRow = new StackPanel { Orientation = Orientation.Horizontal };
+            trayRow.Children.Add(Btn("Open taskbar settings", () => OpenUrl("ms-settings:taskbar")));
+            trayRow.Children.Add(trayOn);
+            trayOn.VerticalAlignment = VerticalAlignment.Center; trayOn.Margin = new Thickness(10, 0, 0, 0);
+            behave.Children.Add(Row("Keep Ember in the tray", "On: closing the window keeps Ember running in the system tray, with Play, Play without mods, Stop game and Quit on its icon. Off: closing the window quits Ember. Windows 11 hides new tray icons, so with this on Ember shows its own icon on the taskbar (only Ember's). If Windows ever hides it again: taskbar settings > Other system tray icons > Ember.", trayRow));
             Page.Children.Add(Card("Behaviour", null, behave));
 
             // Discord
@@ -1880,7 +1900,7 @@ namespace Ember
         void LeaveDiscover()
         {
             if (page != "Discover" && page != "Settings") return;
-            var rb = new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavStats, NavLog }.FirstOrDefault(r => r.IsChecked == true) ?? NavBuilds;
+            var rb = new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavStats, NavGallery, NavLog }.FirstOrDefault(r => r.IsChecked == true) ?? NavBuilds;
             page = PageName(rb);
         }
 
@@ -1945,6 +1965,7 @@ namespace Ember
             var head = new StackPanel { Orientation = Orientation.Horizontal };
             head.Children.Add(new TextBlock { Text = name, FontSize = 16, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
             if (installed.Count > 0) head.Children.Add(Pill(installed.Count == 1 ? $"INSTALLED · {installed[0].Tag}" : $"{installed.Count} VERSIONS INSTALLED", "#3DDC97"));
+            if (IsNewBuild(repo)) head.Children.Add(Pill("NEW", "#FFC15C", "New on PortWatch since you last looked"));
             if (b?.Status != null && b.Status != "testing") head.Children.Add(Pill(b.Status.ToUpperInvariant(), "#FFD23F"));
             mid.Children.Add(head);
             var repoText = new TextBlock { Text = "github.com/" + repo, FontSize = 12, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 3, 0, 0), Cursor = Cursors.Hand };
@@ -2161,6 +2182,7 @@ namespace Ember
 
         void Finished(InstallRecord rec, string msg)
         {
+            PlaySound("chime");
             config.SyncInstalls();
             SaveConfig();
             var p = config.Profiles.FirstOrDefault(x => string.Equals(x.RunnerDir, rec.Dir, StringComparison.OrdinalIgnoreCase));
@@ -2301,6 +2323,7 @@ namespace Ember
                 foreach (var n in notes) ToastMsg(n, false);
                 if (notes.Count == 0) ToastMsg($"Started {Label(cur)}");
                 SessionStarted();
+                GameStateChanged();
                 UpdatePlayState();
                 IgnitePlay();
             }
@@ -2323,6 +2346,7 @@ namespace Ember
             stoppedByUser = false;
             foreach (var r in Store.Installed().Where(r => r.Kind == "larp")) Catalog.ResumeLoaders(r.Dir);
             SessionEnded(code);
+            GameStateChanged();
             try { if (logWriter != null) lock (logWriter) { logWriter.WriteLine($"scarlet: exit {code} after {ran:hh\\:mm\\:ss}"); logWriter.Dispose(); } } catch { }
             logWriter = null;
             proc = null;
@@ -2348,6 +2372,8 @@ namespace Ember
                 ? $"{Label(running)} is running  ·  {DateTime.Now - started:h\\:mm\\:ss}  ·  Stop closes it"
                 : $"Running  ·  {DateTime.Now - started:h\\:mm\\:ss}  ·  pid {proc.Id}";
             if (Busy && tick % 2 == 0) UpdatePerf();
+            if (Busy) UpdateMini();
+            UpdateDownloadsBadge();
             // Is a game already running outside Ember? Listing every process costs a little, so: every 5 s, and only
             // while Ember is on screen (nobody sees the Play button otherwise).
             if (tick % 5 == 0 && IsVisible && WindowState != WindowState.Minimized)

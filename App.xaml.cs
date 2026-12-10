@@ -149,6 +149,8 @@ namespace Ember
                         && Environment.GetEnvironmentVariable("EMBER_UPDATE_TEST") != "1";
             if (!tool)
             {
+                // Another Ember is open: give it our arguments (a taskbar or desktop "Play" shortcut) and quit.
+                if (SingleInstance.Forward(e.Args)) { Shutdown(); return; }
                 SelfUpdate.Cleanup();
                 // A newer Ember downloaded earlier: switch to it before any window opens.
                 var args = string.Join(" ", e.Args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));

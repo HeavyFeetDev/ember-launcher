@@ -259,6 +259,34 @@ namespace Ember
         System.Windows.Forms.NotifyIcon tray;
         bool reallyQuit, trayHintShown;
 
+        /// Windows 11 keeps one record per tray icon under HKCU\Control Panel\NotifyIconSettings; IsPromoted = 1 shows
+        /// it on the taskbar instead of the hidden icons. Only Ember's own record is touched, and only while the user
+        /// has the tray switched on. The record appears a moment after the icon does, so this looks a few times.
+        async void PinTrayIcon()
+        {
+            var exe = Environment.ProcessPath;
+            for (int attempt = 0; attempt < 6 && tray != null; attempt++)
+            {
+                try
+                {
+                    using var root = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings");
+                    if (root != null)
+                        foreach (var name in root.GetSubKeyNames())
+                        {
+                            using var k = root.OpenSubKey(name, writable: true);
+                            if (k == null || !string.Equals(k.GetValue("ExecutablePath") as string, exe, StringComparison.OrdinalIgnoreCase)) continue;
+                            if (k.GetValue("IsPromoted") is int v && v == 1) return;
+                            k.SetValue("IsPromoted", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                            // Show it again so Explorer reads the new value.
+                            tray.Visible = false; tray.Visible = true;
+                            return;
+                        }
+                }
+                catch { return; }
+                await System.Threading.Tasks.Task.Delay(1500);
+            }
+        }
+
         void SetupTray()
         {
             if (snapshot) return;
@@ -272,21 +300,50 @@ namespace Ember
             }
             catch { }
             tray = new System.Windows.Forms.NotifyIcon { Icon = icon ?? System.Drawing.SystemIcons.Application, Text = "Ember", Visible = true };
-            var menu = new System.Windows.Forms.ContextMenuStrip();
-            menu.Items.Add("Open Ember", null, (s, e) => ShowFromTray());
-            menu.Items.Add("Play", null, (s, e) => { ShowFromTray(); if (!Busy) Play_Click(null, null); });
-            menu.Items.Add("Play without mods", null, (s, e) => { ShowFromTray(); if (!Busy) StartPlay(clean: true); });
-            menu.Items.Add("Stop game", null, (s, e) => { if (Busy) { stoppedByUser = true; try { proc.Kill(true); } catch { } } });
-            menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-            menu.Items.Add("Quit Ember", null, (s, e) => { reallyQuit = true; Close(); });
+            var menu = new System.Windows.Forms.ContextMenuStrip
+            {
+                Renderer = new TrayMenuRenderer(), ShowImageMargin = false, ShowCheckMargin = false,
+                BackColor = System.Drawing.Color.FromArgb(22, 22, 30), ForeColor = System.Drawing.Color.FromArgb(242, 242, 247),
+                Font = new System.Drawing.Font("Segoe UI", 9.75f), Padding = new System.Windows.Forms.Padding(4, 6, 4, 6),
+            };
+            // Built fresh each time it opens: every build, the most recently played first.
             menu.Opening += (s, e) =>
             {
-                menu.Items[1].Enabled = menu.Items[2].Enabled = cur != null && !Busy && !externalRunning;
-                menu.Items[2].Visible = cur?.Kind == "larp";
-                menu.Items[3].Enabled = Busy;
-                menu.Items[1].Text = cur != null && cur.ForkId != null ? $"Play {ForkName(cur.ForkId)} {cur.Tag}" : "Play";
+                e.Cancel = false;
+                menu.Items.Clear();
+                System.Windows.Forms.ToolStripMenuItem Item(string text, Action act, bool enabled = true, bool bold = false)
+                {
+                    var it = new System.Windows.Forms.ToolStripMenuItem(text) { Enabled = enabled, Padding = new System.Windows.Forms.Padding(10, 5, 18, 5) };
+                    if (bold) it.Font = new System.Drawing.Font(menu.Font, System.Drawing.FontStyle.Bold);
+                    it.Click += (o, a) => act();
+                    return it;
+                }
+                menu.Items.Add(Item("Open Ember", ShowFromTray, bold: true));
+                menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+                bool canPlay = !Busy && !externalRunning;
+                // The build played last (the selected one if nothing was played yet), and the same without mods.
+                var last = config.Profiles.FirstOrDefault(p => p.Id == config.LastPlayedId)
+                        ?? config.RecentProfiles().FirstOrDefault(p => config.Sessions.Any(x => x.ProfileId == p.Id)) ?? cur;
+                if (last != null)
+                {
+                    var prof = last;
+                    menu.Items.Add(Item((Busy && running == prof ? "●  " : "▶  ") + $"Play {Label(prof)}", () => { ShowFromTray(); HandleArgs(new[] { "--play", prof.Id }, fromOutside: false); }, canPlay));
+                    if (prof.Kind == "larp")
+                        menu.Items.Add(Item($"▶  Play {Label(prof)} without mods", () => { ShowFromTray(); if (Busy) return; LeaveDiscover(); Select(prof); StartPlay(clean: true); }, canPlay));
+                }
+                menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+                menu.Items.Add(Item(Busy ? $"■  Stop {Label(running)}" : "■  Stop game", () => { if (Busy) { stoppedByUser = true; try { proc.Kill(true); } catch { } } }, Busy));
+                menu.Items.Add(Item("Quit Ember", () => { reallyQuit = true; Close(); }));
             };
+            menu.Opened += (s, e) =>
+            {
+                // Windows 11's rounded corners for the menu window.
+                try { int round = 2; DwmSetWindowAttribute(menu.Handle, 33, ref round, 4); } catch { }
+            };
+            menu.Items.Add("Open Ember");   // a placeholder so Windows opens the menu; Opening fills it in
             tray.ContextMenuStrip = menu;
+            // Windows 11 hides new tray icons; with the tray switched on, Ember shows its own on the taskbar.
+            Dispatcher.BeginInvoke(new Action(PinTrayIcon), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             tray.MouseClick += (s, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) ShowFromTray(); };
         }
 
@@ -322,13 +379,44 @@ namespace Ember
                 if (!trayHintShown)
                 {
                     trayHintShown = true;
-                    tray.ShowBalloonTip(3000, "Ember is still running", "It's in the tray. Right-click the icon to play or quit.", System.Windows.Forms.ToolTipIcon.None);
+                    tray.ShowBalloonTip(4000, "Ember is still running", "It's in the tray: right-click its icon to play or quit. Don't see it? Windows hides new icons: Settings > Personalization > Taskbar > Other system tray icons > Ember.", System.Windows.Forms.ToolTipIcon.None);
                 }
                 return;
             }
             SaveConfig();
             discord.Dispose();
             if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; }
+        }
+    }
+
+    /// Ember's colours for the tray menu: dark glass, an ember highlight, quiet separators.
+    sealed class TrayMenuRenderer : System.Windows.Forms.ToolStripProfessionalRenderer
+    {
+        public TrayMenuRenderer() : base(new Colors()) { RoundedEdges = true; }
+
+        protected override void OnRenderItemText(System.Windows.Forms.ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = e.Item.Enabled ? System.Drawing.Color.FromArgb(242, 242, 247) : System.Drawing.Color.FromArgb(92, 92, 112);
+            base.OnRenderItemText(e);
+        }
+
+        sealed class Colors : System.Windows.Forms.ProfessionalColorTable
+        {
+            static readonly System.Drawing.Color Bg = System.Drawing.Color.FromArgb(22, 22, 30);
+            static readonly System.Drawing.Color Hot = System.Drawing.Color.FromArgb(70, 40, 34);
+            public override System.Drawing.Color ToolStripDropDownBackground => Bg;
+            public override System.Drawing.Color MenuBorder => System.Drawing.Color.FromArgb(52, 52, 66);
+            public override System.Drawing.Color MenuItemBorder => System.Drawing.Color.FromArgb(120, 255, 90, 54);
+            public override System.Drawing.Color MenuItemSelected => Hot;
+            public override System.Drawing.Color MenuItemSelectedGradientBegin => Hot;
+            public override System.Drawing.Color MenuItemSelectedGradientEnd => Hot;
+            public override System.Drawing.Color MenuItemPressedGradientBegin => Hot;
+            public override System.Drawing.Color MenuItemPressedGradientEnd => Hot;
+            public override System.Drawing.Color ImageMarginGradientBegin => Bg;
+            public override System.Drawing.Color ImageMarginGradientMiddle => Bg;
+            public override System.Drawing.Color ImageMarginGradientEnd => Bg;
+            public override System.Drawing.Color SeparatorDark => System.Drawing.Color.FromArgb(44, 44, 56);
+            public override System.Drawing.Color SeparatorLight => Bg;
         }
     }
 

@@ -44,19 +44,14 @@
 
         <!-- Logo -->
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="6,26,0,30">
-          <Border Width="38" Height="38" CornerRadius="11" Background="#1C0E15" BorderBrush="#33FF6B8E" BorderThickness="1">
-            <Border.Effect><DropShadowEffect Color="#FF2E63" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-            <Viewbox Margin="5">
-              <Canvas Width="340" Height="420">
-                <Canvas.RenderTransform><TranslateTransform X="170" Y="228"/></Canvas.RenderTransform>
-                <Path Data="M0,-218 C64,-136 146,-86 146,22 C146,116 80,176 0,176 C-80,176 -146,116 -146,22 C-146,-86 -64,-136 0,-218 Z" StrokeThickness="26" StrokeLineJoin="Round">
-                  <Path.Stroke><LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FF8A2B" Offset="0"/><GradientStop Color="#FF2E63" Offset="0.6"/><GradientStop Color="#C8102E" Offset="1"/></LinearGradientBrush></Path.Stroke>
-                </Path>
-                <Path Data="M0,-142 C42,-88 98,-54 98,24 C98,88 54,128 0,128 C-54,128 -98,88 -98,24 C-98,-54 -42,-88 0,-142 Z" StrokeThickness="22" StrokeLineJoin="Round">
-                  <Path.Stroke><LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FFC15C" Offset="0"/><GradientStop Color="#FF5A36" Offset="1"/></LinearGradientBrush></Path.Stroke>
-                </Path>
-                <Path Data="M0,-62 C22,-32 52,-12 52,30 C52,64 28,84 0,84 C-28,84 -52,64 -52,30 C-52,-12 -22,-32 0,-62 Z">
-                  <Path.Fill><RadialGradientBrush GradientOrigin="0.5,0.45" Center="0.5,0.45" RadiusX="0.6" RadiusY="0.6"><GradientStop Color="#FFF8E6" Offset="0"/><GradientStop Color="#FFD27A" Offset="0.55"/><GradientStop Color="#FF9F43" Offset="1"/></RadialGradientBrush></Path.Fill>
+          <Border Width="38" Height="38" CornerRadius="11" BorderBrush="#45FF6FA8" BorderThickness="1">
+            <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#2A1234" Offset="0"/><GradientStop Color="#120A18" Offset="1"/></LinearGradientBrush></Border.Background>
+            <Border.Effect><DropShadowEffect Color="#FF2E88" BlurRadius="20" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
+            <Viewbox Margin="6,5,6,5">
+              <Canvas Width="100" Height="128">
+                <Path>
+                  <Path.Data><CombinedGeometry GeometryCombineMode="Exclude"><CombinedGeometry.Geometry1><PathGeometry Figures="M50,4 C74,32 96,50 96,80 C96,106 76,124 50,124 C24,124 4,106 4,80 C4,56 22,42 36,24 C38,42 46,52 56,54 C52,38 48,20 50,4 Z"/></CombinedGeometry.Geometry1><CombinedGeometry.Geometry2><GeometryGroup><RectangleGeometry Rect="0,83,100,4"/><RectangleGeometry Rect="0,95,100,5"/><RectangleGeometry Rect="0,108,100,6.5"/></GeometryGroup></CombinedGeometry.Geometry2></CombinedGeometry></Path.Data>
+                  <Path.Fill><LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FFD66E" Offset="0"/><GradientStop Color="#FF7A2E" Offset="0.33"/><GradientStop Color="#FF2E88" Offset="0.66"/><GradientStop Color="#7B2EFF" Offset="1"/></LinearGradientBrush></Path.Fill>
                 </Path>
               </Canvas>
             </Viewbox>
@@ -140,9 +135,18 @@
             </StackPanel>
           </Button>
           <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <Button Content="+  Program profile" Click="NewCustom_Click" HorizontalAlignment="Stretch"/>
-            <Button x:Name="SettingsBtn" Grid.Column="2" Click="Settings_Click" ToolTip="Settings" Padding="12,9">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Button Content="+  Program" Click="NewCustom_Click" HorizontalAlignment="Stretch" ToolTip="Add a program profile: any .exe to launch from Ember"/>
+            <Grid Grid.Column="2">
+              <Button x:Name="DownloadsBtn" Click="Downloads_Click" ToolTip="Downloads" Padding="12,9">
+                <Path Data="M8,0 L8,11 M3.5,6.5 L8,11 L12.5,6.5 M1,15 L15,15" Stroke="#8E8EA3" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="16" Height="16" Stretch="Uniform"/>
+              </Button>
+              <Border x:Name="DownloadsBadge" Visibility="Collapsed" IsHitTestVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-5,-5,0"
+                      MinWidth="17" Height="17" CornerRadius="8.5" Background="{StaticResource AccentGrad}" Padding="4,0">
+                <TextBlock x:Name="DownloadsBadgeText" Text="1" FontSize="10.5" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </Grid>
+            <Button x:Name="SettingsBtn" Grid.Column="4" Click="Settings_Click" ToolTip="Settings" Padding="12,9">
               <Path Data="M7,0 L9,0 L9.5,2.2 L11.4,3 L13.3,1.8 L14.7,3.2 L13.5,5.1 L14.3,7 L16.5,7.5 L16.5,9.5 L14.3,10 L13.5,11.9 L14.7,13.8 L13.3,15.2 L11.4,14 L9.5,14.8 L9,17 L7,17 L6.5,14.8 L4.6,14 L2.7,15.2 L1.3,13.8 L2.5,11.9 L1.7,10 L-0.5,9.5 L-0.5,7.5 L1.7,7 L2.5,5.1 L1.3,3.2 L2.7,1.8 L4.6,3 L6.5,2.2 Z M8,5.5 A3,3 0 1 0 8.01,5.5 Z"
                     Fill="#8E8EA3" Width="16" Height="16" Stretch="Uniform"/>
             </Button>
@@ -362,6 +366,7 @@
           <RadioButton x:Name="NavMods" Content="Mods" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavProfile" Content="Profile" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavStats" Content="Stats" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
+          <RadioButton x:Name="NavGallery" Content="Gallery" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavLog" Content="Log" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
         </StackPanel>
         <StackPanel x:Name="DiscoverBarTop" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center"/>
@@ -422,33 +427,29 @@
       <Ellipse x:Name="SplashGlow" Width="520" Height="520" Opacity="0" IsHitTestVisible="False">
         <Ellipse.Fill>
           <RadialGradientBrush>
-            <GradientStop Color="#66FF3B3B" Offset="0"/>
-            <GradientStop Color="#22FF2E63" Offset="0.5"/>
-            <GradientStop Color="#00FF2E63" Offset="1"/>
+            <GradientStop Color="#70FF2E88" Offset="0"/>
+            <GradientStop Color="#267B2EFF" Offset="0.5"/>
+            <GradientStop Color="#007B2EFF" Offset="1"/>
           </RadialGradientBrush>
         </Ellipse.Fill>
       </Ellipse>
       <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-        <Viewbox Width="150" Height="185">
-          <Canvas Width="340" Height="420">
-            <Canvas.RenderTransform><TranslateTransform X="170" Y="228"/></Canvas.RenderTransform>
-            <Path x:Name="SplashOuter" Data="M0,-218 C64,-136 146,-86 146,22 C146,116 80,176 0,176 C-80,176 -146,116 -146,22 C-146,-86 -64,-136 0,-218 Z"
-                  StrokeThickness="22" StrokeLineJoin="Round" StrokeDashArray="60 60" StrokeDashOffset="60" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
-              <Path.Stroke><LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FF8A2B" Offset="0"/><GradientStop Color="#FF2E63" Offset="0.6"/><GradientStop Color="#C8102E" Offset="1"/></LinearGradientBrush></Path.Stroke>
+        <Viewbox Width="150" Height="192">
+          <Canvas Width="100" Height="128">
+            <Path x:Name="SplashOuter" Data="M50,4 C74,32 96,50 96,80 C96,106 76,124 50,124 C24,124 4,106 4,80 C4,56 22,42 36,24 C38,42 46,52 56,54 C52,38 48,20 50,4 Z" StrokeThickness="3.2" StrokeLineJoin="Round" StrokeDashArray="125 125" StrokeDashOffset="125" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.55">
+              <Path.Stroke><LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FFD66E" Offset="0"/><GradientStop Color="#FF7A2E" Offset="0.33"/><GradientStop Color="#FF2E88" Offset="0.66"/><GradientStop Color="#7B2EFF" Offset="1"/></LinearGradientBrush></Path.Stroke>
             </Path>
-            <Path x:Name="SplashMid" Data="M0,-142 C42,-88 98,-54 98,24 C98,88 54,128 0,128 C-54,128 -98,88 -98,24 C-98,-54 -42,-88 0,-142 Z"
-                  StrokeThickness="18" StrokeLineJoin="Round" StrokeDashArray="45 45" StrokeDashOffset="45" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
-              <Path.Stroke><LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FFC15C" Offset="0"/><GradientStop Color="#FF5A36" Offset="1"/></LinearGradientBrush></Path.Stroke>
-            </Path>
-            <Path x:Name="SplashCore" Data="M0,-62 C22,-32 52,-12 52,30 C52,64 28,84 0,84 C-28,84 -52,64 -52,30 C-52,-12 -22,-32 0,-62 Z" RenderTransformOrigin="0.5,0.6">
-              <Path.RenderTransform><ScaleTransform x:Name="SplashCoreScale" ScaleX="0" ScaleY="0" CenterX="0" CenterY="20"/></Path.RenderTransform>
-              <Path.Fill><RadialGradientBrush GradientOrigin="0.5,0.45" Center="0.5,0.45" RadiusX="0.6" RadiusY="0.6"><GradientStop Color="#FFF8E6" Offset="0"/><GradientStop Color="#FFD27A" Offset="0.55"/><GradientStop Color="#FF9F43" Offset="1"/></RadialGradientBrush></Path.Fill>
+            <Path x:Name="SplashMid" Data="M50,4 C74,32 96,50 96,80 C96,106 76,124 50,124 C24,124 4,106 4,80 C4,56 22,42 36,24 C38,42 46,52 56,54 C52,38 48,20 50,4 Z" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeDashArray="280 280" StrokeDashOffset="280" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stroke="#FFE6D2" Opacity="0.7"/>
+            <Path x:Name="SplashCore" RenderTransformOrigin="0.5,0.62">
+              <Path.RenderTransform><ScaleTransform x:Name="SplashCoreScale" ScaleX="0" ScaleY="0"/></Path.RenderTransform>
+              <Path.Data><CombinedGeometry GeometryCombineMode="Exclude"><CombinedGeometry.Geometry1><PathGeometry Figures="M50,4 C74,32 96,50 96,80 C96,106 76,124 50,124 C24,124 4,106 4,80 C4,56 22,42 36,24 C38,42 46,52 56,54 C52,38 48,20 50,4 Z"/></CombinedGeometry.Geometry1><CombinedGeometry.Geometry2><GeometryGroup><RectangleGeometry Rect="0,83,100,4"/><RectangleGeometry Rect="0,95,100,5"/><RectangleGeometry Rect="0,108,100,6.5"/></GeometryGroup></CombinedGeometry.Geometry2></CombinedGeometry></Path.Data>
+              <Path.Fill><LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FFD66E" Offset="0"/><GradientStop Color="#FF7A2E" Offset="0.33"/><GradientStop Color="#FF2E88" Offset="0.66"/><GradientStop Color="#7B2EFF" Offset="1"/></LinearGradientBrush></Path.Fill>
             </Path>
           </Canvas>
         </Viewbox>
         <TextBlock x:Name="SplashWord" Text="EMBER" FontFamily="{StaticResource DisplayFont}" FontWeight="ExtraBold" FontSize="40" Foreground="White"
                    HorizontalAlignment="Center" Margin="0,26,0,0" Opacity="0"/>
-        <TextBlock x:Name="SplashTag" Text="AMD COMPATIBILITY LAUNCHER" FontSize="11" FontWeight="SemiBold" Foreground="#FF8A6B"
+        <TextBlock x:Name="SplashTag" Text="AMD COMPATIBILITY LAUNCHER" FontSize="11" FontWeight="SemiBold" Foreground="#FF6FA8"
                    HorizontalAlignment="Center" Margin="0,6,0,0" Opacity="0"/>
       </StackPanel>
     </Grid>

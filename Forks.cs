@@ -34,7 +34,7 @@ namespace Ember
 
     public class ReleaseInfo
     {
-        public string Tag, Name, HtmlUrl;
+        public string Tag, Name, HtmlUrl, Body;
         public bool Pre;
         public DateTime Published;
         public List<Asset> Assets = new List<Asset>();
@@ -106,6 +106,7 @@ namespace Ember
                 {
                     Tag = r.GetProperty("tag_name").GetString(),
                     Name = Str(r, "name"),
+                    Body = Str(r, "body"),
                     HtmlUrl = Str(r, "html_url"),
                     Pre = r.TryGetProperty("prerelease", out var pr) && pr.GetBoolean(),
                     Published = r.TryGetProperty("published_at", out var pa) && pa.ValueKind == JsonValueKind.String ? pa.GetDateTime() : DateTime.MinValue,

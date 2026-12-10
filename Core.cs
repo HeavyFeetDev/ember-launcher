@@ -48,6 +48,20 @@ namespace Ember
         public List<SessionRec> Sessions { get; set; } = new List<SessionRec>();
         public bool TrayIcon { get; set; } = false;          // off: closing the window quits Ember
         public CrashRec LastCrash { get; set; }
+        public Dictionary<string, List<GfxPreset>> Presets { get; set; } = new Dictionary<string, List<GfxPreset>>(StringComparer.OrdinalIgnoreCase);
+        public List<string> SeenBuilds { get; set; } = new List<string>();   // PortWatch repos already shown (lower case)
+        public List<string> SeenNotes { get; set; } = new List<string>();    // "owner/repo@tag" release notes already read
+        public string ScreenshotKey { get; set; } = "F12";                   // F12 | Ctrl+F12 | F11 | off
+        public string WhilePlaying { get; set; } = "keep";                   // keep | minimize | minibar
+        public bool Sounds { get; set; } = false;
+        public string Motion { get; set; } = "auto";                         // auto | full | reduced
+        public string LastPlayedId { get; set; }                             // the build Play was last pressed for
+
+        /// Builds in the order they were last started (the one just started first, even before its session is recorded).
+        public List<Profile> RecentProfiles() => Profiles
+            .OrderByDescending(p => p.Id == LastPlayedId)
+            .ThenByDescending(p => Sessions.Where(s => s.ProfileId == p.Id).Select(s => s.Start).DefaultIfEmpty(DateTime.MinValue).Max())
+            .ToList();
         public string DiscordAppId { get; set; } = "";
 
         public bool AutoFor(string repo) => repo != null && (!ForkAuto.TryGetValue(repo, out var on) || on);

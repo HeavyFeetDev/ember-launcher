@@ -46,6 +46,11 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - A splash where the Ember mark ignites, a flare when you press Play, shimmer placeholders while things load, pages that slide in card by card.
 - **Command palette (Ctrl+K)**: play any build, open any tab, jump to any setting by name.
 
+**Play from anywhere**
+- Right-click Ember on the taskbar for **Play <build>** for every installed build, the last one played first; or make a **desktop shortcut** per build (Profile tab). Both start the game through Ember. A second start of Ember brings the open one forward.
+- Optional **tray icon** (off by default): the build you played last and the same without mods, Stop game and Quit. Ember shows its own icon on the taskbar instead of among Windows' hidden icons.
+- **While playing**: keep Ember open, minimize it, or swap it for a small glass **mini bar** with the build, time, FPS and Stop.
+
 **Knows how you play**
 - **Continue playing** on Discover: your last version, session length and latest save, one click to jump back in.
 - **Stats tab**: time played, play time per day, and the **frame rate in the world for every session** (average and low), coloured by build and labelled with what it was set to (FSR mode, fast paths, HDR, Series S), so you can compare builds and settings.
@@ -64,9 +69,14 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - **Mod profiles:** save named sets of mods and switch between them in one click (built-in *Vanilla*).
 - **Play without mods** for one run, leaving your mods as they are. Every `.dll` / `.asi` you add yourself gets an on/off switch too.
 
+**Presets, news and pictures**
+- **Graphics presets**: Performance, Balanced and Quality in one click, plus your own saved presets; each session's preset shows on the Stats tab.
+- **What's new**: a build's release notes on its page, a card with **Install** when a newer release is out, and **NEW** on Discover for builds you haven't seen.
+- **Gallery**: press **F12** while playing (or Ctrl+F12, F11, or off) to capture the game into the fork's folder; Xbox Game Bar captures show too. Full-window viewer with Copy and Show in folder.
+- A **downloads panel** for installs, mods and components; optional quiet **sounds** made by Ember itself (off by default); **Motion: Reduced** for a still Ember (or Auto, following Windows).
+
 **When something goes wrong**
 - After a run that ends with an error: the warnings and errors from the log, **Zip logs for a report** (your Windows user name removed) and a link to the fork's issues.
-- Optional **tray icon** (off by default) with Play, Play without mods, Stop game and Quit.
 
 **Clean uninstall**
 - Removes a version completely, with a clear choice (and sizes) for its shader cache, logs, saves and custom builds. Ember never deletes anything outside its own `forks` folder.
