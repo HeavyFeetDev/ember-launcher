@@ -68,6 +68,34 @@ namespace Ember
 
         // ---------------- options ----------------
 
+        /// larp's CPU fast paths: off in the engine by default. victory-bogdy turns its own versions on; on larp-amd
+        /// they gave a small gain with shallower dips in one test, so they are offered, off, for more testing.
+        public static readonly string[] FastPathVars = { "LARP_OPT_COPY_BATCH", "LARP_OPT_LIST_REUSE", "LARP_OPT_RELEASE_HELD", "LARP_OPT_VIEW_MIRROR" };
+
+        public static ExeOption FastPathsOption => new ExeOption
+        {
+            Key = "cpu_fast_paths", Title = "CPU fast paths (experimental)", Default = "off", Values = new[] { "off", "on" },
+            Help = "Four of larp's faster ways of handing work to the card (batched uploads, reused draw lists, non-blocking releases, mirrored views), which the engine leaves off. In one test: about 4% more FPS and shallower dips. Turn off if you see new stutter or glitches.",
+        };
+
+        static readonly Dictionary<string, bool> fastPaths = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        public static bool HasFastPaths(string exe)
+        {
+            try
+            {
+                var fi = new FileInfo(exe);
+                if (!fi.Exists) return false;
+                var key = $"{exe}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}";
+                lock (fastPaths) if (fastPaths.TryGetValue(key, out var hit)) return hit;
+                var t = Encoding.Latin1.GetString(File.ReadAllBytes(exe));
+                bool ok = FastPathVars.All(t.Contains);
+                lock (fastPaths) fastPaths[key] = ok;
+                return ok;
+            }
+            catch { return false; }
+        }
+
         public static List<ExeOption> Options(Profile p)
         {
             var list = new List<ExeOption>();
@@ -86,6 +114,7 @@ namespace Ember
                     Help = "Your display's peak brightness in nits. Only with HDR on." });
                 list.Add(new ExeOption { Key = "stream_budget", Title = "Streamed memory budget", Default = "auto", Values = new[] { "auto", "title", "2000", "2500", "3000", "4000", "6000", "8000" }, Editable = true,
                     Help = "How much card memory the game streams textures and geometry into, in MB. auto: sized to your card. title: the console's own. Lower it if the game runs out of video memory." });
+                if (HasFastPaths(p.Exe)) list.Add(FastPathsOption);
                 list.Add(new ExeOption { Key = "card_budget", Title = "Card memory limit", Default = "off", Values = new[] { "off", "6144", "8192", "12288" }, Editable = true,
                     Help = "Treat the card as having at most this much memory, in MB: for a card other programs share, or to test a smaller card." });
             }

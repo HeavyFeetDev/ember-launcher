@@ -979,6 +979,24 @@ namespace Ember
             foreach (var k in defaults.Keys.Where(k => !FeaturedOptions.Contains(k)).OrderBy(k => k))
                 if (Matches(k, IniDoc.Pretty(k))) rest.Children.Add(OptRow(k));
             if (rest.Children.Count > 0) Page.Children.Add(Card("All runner options", null, rest));
+
+            // Options Ember adds itself (kept in Ember's profile, not options.ini, which the runner's own launcher checks).
+            if (ExeEngine.HasFastPaths(cur.Exe))
+            {
+                var o = ExeEngine.FastPathsOption;
+                var prof = cur;
+                if (Matches(o.Key, o.Title, o.Help))
+                {
+                    var cur0 = prof.ExeOptions != null && prof.ExeOptions.TryGetValue(o.Key, out var v0) ? v0 : o.Default;
+                    var row = Row(o.Title, o.Help, Combo(o.Values, cur0, false, v =>
+                    {
+                        if (v == o.Default) prof.ExeOptions.Remove(o.Key); else prof.ExeOptions[o.Key] = v;
+                        SaveConfig(); ToastMsg($"{o.Title}: {v}");
+                    }), o.Key);
+                    var sp = new StackPanel(); sp.Children.Add(row);
+                    Page.Children.Add(Card("Ember options", "Set by Ember at launch, for every build of this version that supports them.", sp));
+                }
+            }
         }
 
         bool fetching;

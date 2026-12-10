@@ -515,6 +515,8 @@ namespace Ember
                 Directory.CreateDirectory(none);
                 Set("LARP_SHADER_REPLACE", none);
             }
+            if (prof.ExeOptions != null && prof.ExeOptions.TryGetValue("cpu_fast_paths", out var fp) && fp == "on" && ExeEngine.HasFastPaths(exe))
+                foreach (var v in ExeEngine.FastPathVars) Set(v, "1");
             ApplyExtra(env, prof.ExtraEnv);
             Directory.CreateDirectory(p.CacheDir);
             Directory.CreateDirectory(p.DataDir);
@@ -648,6 +650,7 @@ namespace Ember
                 if (fsr != null) env["LARP_FSR_PATH"] = fsr;
                 else notes?.Add("AMD FSR is not installed for this build, so it runs without upscaling or frame generation. The Runner tab can download it.");
                 if (O("hdr") == "on") env["LARP_HDR"] = "1";
+                if (O("cpu_fast_paths") == "on") foreach (var v in ExeEngine.FastPathVars) env[v] = "1";
                 if (O("hdr_paper_white") is string pw && pw != "default") env["LARP_HDR_PAPER_WHITE"] = pw;
                 if (O("hdr_max_nits") is string mn && mn != "default") env["LARP_HDR_MAX_NITS"] = mn;
             }
