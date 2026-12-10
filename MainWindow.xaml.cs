@@ -230,7 +230,7 @@ namespace Ember
             if (j >= 0 && j + 1 < a.Length)
             {
                 await LoadPortWatch();
-                if (cur?.ForkId != null && cur.Kind != "custom") { await ForkArt.Ensure(cur.ForkId); lastPalette = null; RenderHero(); }
+                if (cur?.ForkId != null && cur.Kind != "custom" && !NoArt) { await ForkArt.Ensure(cur.ForkId); lastPalette = null; RenderHero(); }
                 var sc = Array.IndexOf(a, "--scroll");
                 if (sc >= 0 && sc + 1 < a.Length) { PageScroll.UpdateLayout(); PageScroll.ScrollToVerticalOffset(double.Parse(a[sc + 1])); PageScroll.UpdateLayout(); }
                 if (a.Contains("--viewer") && cur != null) { var sh = Shots(cur); if (sh.Count > 0) OpenViewer(sh, 0); }

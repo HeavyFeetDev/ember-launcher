@@ -227,8 +227,12 @@ namespace Ember
         }
 
         /// The header picture for the selected build's fork, fetched from its README the first time.
+        /// --no-art (screenshots for GitHub): the header keeps its plain glow, so the game's artwork never ends up in them.
+        static readonly bool NoArt = Environment.GetCommandLineArgs().Contains("--no-art");
+
         void UpdateHeroArt()
         {
+            if (NoArt) { UpdateAmbientArt(null); return; }
             string path = null;
             if (page != "Discover" && page != "Settings" && cur != null && cur.Kind != "custom" && cur.ForkId != null)
             {
