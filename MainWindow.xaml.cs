@@ -2244,6 +2244,14 @@ namespace Ember
             UpdatePlayState();
             ToastMsg(code == 0 ? $"Closed after {ran:h\\:mm\\:ss}" : $"Exited with code {code} after {ran:h\\:mm\\:ss} — see the Log tab", code == 0);
             if (page == "Log") LoadLog(true);
+            if (quitAfterGame)
+            {
+                // The window was closed while the game ran: now that it has ended, finish closing.
+                quitAfterGame = false;
+                if (config.TrayIcon && tray != null && !reallyQuit) return;   // tray mode: stay in the tray as asked
+                reallyQuit = true;
+                Close();
+            }
         }
 
         void OnTick()

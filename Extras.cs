@@ -19,7 +19,7 @@ namespace Ember
     {
         // ---------------- Play clean ----------------
 
-        bool playClean, stoppedByUser;
+        bool playClean, stoppedByUser, quitAfterGame;
 
         void PlayClean_Click(object s, System.Windows.Input.MouseButtonEventArgs e) => StartPlay(clean: true);
 
@@ -300,6 +300,21 @@ namespace Ember
         /// With the tray switch on, closing the window keeps Ember running in the tray; otherwise it quits.
         void OnWindowClosing(object s, System.ComponentModel.CancelEventArgs e)
         {
+            // The game writes its log through Ember: if Ember quit while it runs, nothing would read that output and
+            // the game would freeze at its next log line (changing a setting writes one). So Ember stays, hidden,
+            // and quits by itself when the game ends.
+            if (Busy && !snapshot)
+            {
+                e.Cancel = true;
+                quitAfterGame = true;
+                Hide();
+                if (tray != null && !trayHintShown)
+                {
+                    trayHintShown = true;
+                    tray.ShowBalloonTip(3000, "Ember closes when the game does", "It keeps the game's log going until then.", System.Windows.Forms.ToolTipIcon.None);
+                }
+                return;
+            }
             if (config.TrayIcon && tray != null && !reallyQuit && !snapshot)
             {
                 e.Cancel = true;
