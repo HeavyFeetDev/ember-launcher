@@ -142,8 +142,8 @@ namespace Ember
             sessionStart = DateTime.Now;
             liveSession = new SessionRec
             {
-                ProfileId = cur.Id, ForkId = cur.ForkId, Tag = cur.Tag, Start = sessionStart,
-                Build = cur.Kind == "larp" ? BuildInfo.Read(cur.Exe).Version : IOPath.GetFileNameWithoutExtension(cur.Exe),
+                ProfileId = running.Id, ForkId = running.ForkId, Tag = running.Tag, Start = sessionStart,
+                Build = running.Kind == "larp" ? BuildInfo.Read(running.Exe).Version : IOPath.GetFileNameWithoutExtension(running.Exe),
             };
         }
 
@@ -264,8 +264,8 @@ namespace Ember
 
         void UpdatePerf()
         {
-            if (!Busy || cur == null || cur.Kind == "custom") { PerfPill.Visibility = Visibility.Collapsed; return; }
-            var log = LogPath;
+            if (!Busy || running == null || running.Kind == "custom") { PerfPill.Visibility = Visibility.Collapsed; return; }
+            var log = LogPathOf(running);
             double fps = -1, ms = -1, ramMb = -1;
             try
             {

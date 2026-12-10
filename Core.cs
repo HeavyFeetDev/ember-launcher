@@ -524,6 +524,23 @@ namespace Ember
             }
         }
 
+        /// A start script shipped beside a one-program fork (e.g. victory-bogdy's scripts\PLAY_AMD.ps1): one that
+        /// starts this exe and takes the game folder as -GameDirectory. AMD-named scripts first. Null when none.
+        public static string StartScript(string exe)
+        {
+            var dir = System.IO.Path.GetDirectoryName(exe);
+            if (dir == null) return null;
+            var name = System.IO.Path.GetFileName(exe);
+            var found = new[] { dir, System.IO.Path.Combine(dir, "scripts") }.Where(Directory.Exists)
+                .SelectMany(d => Directory.GetFiles(d, "*.ps1"))
+                .Where(f => Regex.IsMatch(System.IO.Path.GetFileName(f), @"^(play|start|launch|run)", RegexOptions.IgnoreCase))
+                .Where(f => { try { var t = File.ReadAllText(f); return t.Contains(name, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(t, @"\$GameDirectory\b", RegexOptions.IgnoreCase); } catch { return false; } })
+                .OrderByDescending(f => Regex.IsMatch(System.IO.Path.GetFileName(f), "amd|rdna|radeon", RegexOptions.IgnoreCase))
+                .ThenBy(f => f.Length)
+                .FirstOrDefault();
+            return found;
+        }
+
         /// A one-program fork (VIctory-style): its exe with the profile's argument template, {game} the game's exe.
         public static ProcessStartInfo ForExe(Profile prof, string gameDir)
         {
@@ -531,6 +548,24 @@ namespace Ember
             if (!File.Exists(title)) throw new InvalidOperationException($"No game at {title}. Set the game folder in the Profile tab.");
             if (!File.Exists(prof.Exe)) throw new InvalidOperationException($"The program {prof.Exe} is missing.");
             var template = string.IsNullOrWhiteSpace(prof.ExtraArgs) ? "run \"{game}\" --execute" : prof.ExtraArgs;
+            var script = template == "run \"{game}\" --execute" ? StartScript(prof.Exe) : null;
+            if (script != null)
+            {
+                // The package's own start script sets what the engine needs (upscaler paths, cache and data folders,
+                // tuning switches): run it the way its README says, with the game folder and our log folder.
+                var text = File.ReadAllText(script);
+                var a = new StringBuilder($"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" -GameDirectory \"{gameDir.TrimEnd('\\')}\"");
+                if (Regex.IsMatch(text, @"\$LogDirectory\b", RegexOptions.IgnoreCase))
+                    a.Append($" -LogDirectory \"{System.IO.Path.Combine(prof.RunnerDir, "logs")}\"");
+                if (prof.Intro && Regex.IsMatch(text, @"\[switch\]\s*\$Intro\b", RegexOptions.IgnoreCase)) a.Append(" -Intro");
+                var ps = new ProcessStartInfo("powershell.exe", a.ToString())
+                {
+                    WorkingDirectory = System.IO.Path.GetDirectoryName(script),
+                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                };
+                ApplyExtra(ps.Environment, prof.ExtraEnv);
+                return ps;
+            }
             var psi = new ProcessStartInfo(prof.Exe, template.Replace("{game}", title).Replace("{gamedir}", gameDir))
             {
                 WorkingDirectory = System.IO.Path.GetDirectoryName(prof.Exe),

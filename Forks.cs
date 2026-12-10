@@ -46,11 +46,20 @@ namespace Ember
             Regex.IsMatch(n ?? "", @"\.(zip|exe)$", RegexOptions.IgnoreCase) && !Regex.IsMatch(n, @"linux|flatpak|appimage|macos|darwin|\.pdb|symbols|debug", RegexOptions.IgnoreCase);
 
         /// The download that runs on Windows with an AMD card, or null (then it can only be built from source).
-        public Asset Pick() => Assets
-            .Select(a => (a, score: Score(a.Name ?? "")))
-            .Where(x => x.score > 0)
-            .OrderByDescending(x => x.score).ThenByDescending(x => x.a.Size)
-            .Select(x => x.a).FirstOrDefault();
+        public Asset Pick()
+        {
+            // Releases of a fork's own launcher (victory-bogdy tags them launcher-v1.3.0) are not game builds.
+            if (Regex.IsMatch(Tag ?? "", @"^launcher[-_.]?v?\d", RegexOptions.IgnoreCase)) return null;
+            var ok = Assets.Select(a => (a, score: Score(a.Name ?? ""))).Where(x => x.score > 0).ToList();
+            // A bare exe next to a zip at least as big is the program on its own; the zip is the whole package
+            // (shader folders, scripts, data), e.g. victory-bogdy's victory-amd.exe beside its 146 MB zip.
+            long bigExe = ok.Where(x => x.a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).Select(x => x.a.Size).DefaultIfEmpty(0).Max();
+            if (ok.Any(x => x.a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && x.a.Size >= bigExe))
+                ok = ok.Where(x => x.a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToList();
+            return ok.OrderByDescending(x => x.score).ThenByDescending(x => x.a.Size).Select(x => x.a).FirstOrDefault();
+        }
+
+        public static bool IsOtherVendorName(string n) => Regex.IsMatch(n ?? "", @"nvidia|intel|-arc\b|_arc\b", RegexOptions.IgnoreCase);
 
         int Score(string name)
         {
@@ -113,10 +122,10 @@ namespace Ember
                 list.Add(info);
             }
             list = list.OrderByDescending(x => x.Published).ToList();
-            // Per-vendor packages (e.g. LarpCity's AMD, NVIDIA and Arc zips, or an AMD exe beside a generic zip):
-            // only the AMD-named download is offered for this fork.
+            // Per-vendor packages (e.g. LarpCity's AMD, NVIDIA and Arc zips): only the AMD-named download is offered.
+            // A generic package beside an AMD exe is not a vendor split (victory-bogdy ships its full zip that way).
             var programs = list.SelectMany(r => r.Assets).Where(a => ReleaseInfo.IsWindowsProgram(a.Name)).ToList();
-            bool split = programs.Any(a => ReleaseInfo.IsAmdName(a.Name)) && programs.Any(a => !ReleaseInfo.IsAmdName(a.Name));
+            bool split = programs.Any(a => ReleaseInfo.IsAmdName(a.Name)) && programs.Any(a => ReleaseInfo.IsOtherVendorName(a.Name));
             foreach (var r in list) r.AmdOnly = split;
             lock (cache) cache[repo] = (DateTime.Now, list);
             return list;

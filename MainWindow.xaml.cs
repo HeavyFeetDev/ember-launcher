@@ -22,6 +22,8 @@ namespace Ember
         AppConfig config;
         Profile cur;
         Process proc;
+        /// The build that was started: it stays the one shown as running while you look at other builds.
+        Profile running;
         DateTime started;
         StreamWriter logWriter;
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -405,7 +407,8 @@ namespace Ember
             var text = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(new TextBlock { Text = p.Name, FontSize = 13.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             var sub = p.Kind == "larp" ? $"{IOPath.GetFileName(p.Exe)} · Series {p.Console.ToUpperInvariant()}" : p.Kind == "exe" ? IOPath.GetFileName(p.Exe) : "Program";
-            text.Children.Add(new TextBlock { Text = sub, FontSize = 11.5, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
+            bool live = p == running && Busy;
+            text.Children.Add(new TextBlock { Text = live ? "● Playing" : sub, FontSize = 11.5, Foreground = live ? (Brush)FindResource("Good") : (Brush)FindResource("Muted"), FontWeight = live ? FontWeights.SemiBold : FontWeights.Normal, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
             Grid.SetColumn(text, 1);
             g.Children.Add(text);
             var bd = new Border
@@ -457,7 +460,7 @@ namespace Ember
         {
             RenderHero();
             RenderPage();
-            UpdatePresence();
+            UpdatePlayState();   // also refreshes Discord
         }
 
         static string PageName(RadioButton rb) => rb.Tag as string ?? rb.Content as string ?? "";
@@ -1174,10 +1177,13 @@ namespace Ember
             if (snapshot || !config.DiscordEnabled) return;
             string fork = cur?.ForkId != null ? ForkName(cur.ForkId) : null;
             string repoUrl = cur?.ForkId != null && IsRepo(cur.ForkId) ? "https://github.com/" + cur.ForkId : null;
-            if (Busy && cur != null)
+            if (Busy && running != null)
             {
+                var cur = running;   // the build that was started, not the one being looked at
+                fork = cur.ForkId != null ? ForkName(cur.ForkId) : null;
+                repoUrl = cur.ForkId != null && IsRepo(cur.ForkId) ? "https://github.com/" + cur.ForkId : null;
                 string build = cur.Kind == "larp" ? BuildInfo.Read(cur.Exe).Version : IOPath.GetFileNameWithoutExtension(cur.Exe);
-                bool custom = cur.Kind == "larp" && !string.Equals(cur.Exe, Rec?.ExePath, StringComparison.OrdinalIgnoreCase);
+                bool custom = cur.Kind == "larp" && !string.Equals(cur.Exe, InstallRecord.Load(cur.RunnerDir)?.ExePath, StringComparison.OrdinalIgnoreCase);
                 var details = fork != null ? $"Playing on {fork} {cur.Tag}" : $"Running {cur.Name}";
                 var game = GameVersion();
                 var state = cur.Kind == "larp"
@@ -2046,7 +2052,8 @@ namespace Ember
                 PlayText.Text = "STOP";
                 PlayIcon.Data = Geometry.Parse("M0,0 L14,0 L14,14 L0,14 Z");
                 PlayBtn.IsEnabled = true;
-                StatusText.Text = "RUNNING";
+                bool other = running != null && cur != running;
+                StatusText.Text = other ? $"RUNNING: {Label(running).ToUpperInvariant()}" : "RUNNING";
                 StatusDot.Fill = (Brush)FindResource("Accent");
                 PlayCleanLink.Visibility = Visibility.Collapsed;
                 UpdatePresence();
@@ -2120,8 +2127,10 @@ namespace Ember
                 proc.Start();
                 if (log != null) { proc.BeginOutputReadLine(); proc.BeginErrorReadLine(); }
                 started = DateTime.Now;
+                running = cur;
+                RenderSide();
                 foreach (var n in notes) ToastMsg(n, false);
-                if (notes.Count == 0) ToastMsg($"Started {IOPath.GetFileName(psi.FileName)}");
+                if (notes.Count == 0) ToastMsg($"Started {Label(cur)}");
                 SessionStarted();
                 UpdatePlayState();
                 IgnitePlay();
@@ -2138,15 +2147,18 @@ namespace Ember
             int code = 0;
             try { code = proc.ExitCode; } catch { }
             var ran = DateTime.Now - started;
-            if (cur != null && code != 0 && !stoppedByUser)
-                config.LastCrash = new CrashRec { ProfileId = cur.Id, ExitCode = code, When = DateTime.Now, Seconds = ran.TotalSeconds, Build = cur.Kind == "larp" ? BuildInfo.Read(cur.Exe).Version : IOPath.GetFileName(cur.Exe) };
-            else if (cur != null && code == 0 && config.LastCrash?.ProfileId == cur.Id) config.LastCrash = null;
+            var ran_ = running ?? cur;
+            if (ran_ != null && code != 0 && !stoppedByUser)
+                config.LastCrash = new CrashRec { ProfileId = ran_.Id, ExitCode = code, When = DateTime.Now, Seconds = ran.TotalSeconds, Build = ran_.Kind == "larp" ? BuildInfo.Read(ran_.Exe).Version : IOPath.GetFileName(ran_.Exe) };
+            else if (ran_ != null && code == 0 && config.LastCrash?.ProfileId == ran_.Id) config.LastCrash = null;
             stoppedByUser = false;
             foreach (var r in Store.Installed().Where(r => r.Kind == "larp")) Catalog.ResumeLoaders(r.Dir);
             SessionEnded(code);
             try { if (logWriter != null) lock (logWriter) { logWriter.WriteLine($"scarlet: exit {code} after {ran:hh\\:mm\\:ss}"); logWriter.Dispose(); } } catch { }
             logWriter = null;
             proc = null;
+            running = null;
+            RenderSide();
             UpdatePlayState();
             ToastMsg(code == 0 ? $"Closed after {ran:h\\:mm\\:ss}" : $"Exited with code {code} after {ran:h\\:mm\\:ss} — see the Log tab", code == 0);
             if (page == "Log") LoadLog(true);
@@ -2155,7 +2167,9 @@ namespace Ember
         void OnTick()
         {
             tick++;
-            if (Busy) PlayHint.Text = $"Running  ·  {DateTime.Now - started:h\\:mm\\:ss}  ·  pid {proc.Id}";
+            if (Busy) PlayHint.Text = running != null && cur != running
+                ? $"{Label(running)} is running  ·  {DateTime.Now - started:h\\:mm\\:ss}  ·  Stop closes it"
+                : $"Running  ·  {DateTime.Now - started:h\\:mm\\:ss}  ·  pid {proc.Id}";
             if (Busy && tick % 2 == 0) UpdatePerf();
             if (tick % 2 == 0)
             {
@@ -2174,8 +2188,26 @@ namespace Ember
 
         long lastLogLen = -1;
 
-        string LogPath => cur == null || cur.Kind == "custom" ? null
-            : cur.Kind == "larp" ? IOPath.Combine(Paths.Logs, "play.log") : IOPath.Combine(cur.RunnerDir, "logs", "play.log");
+        string LogPath => LogPathOf(cur);
+
+        static string LogPathOf(Profile p) => p == null || p.Kind == "custom" ? null
+            : p.Kind == "larp" ? IOPath.Combine(RunnerPaths.For(p.RunnerDir).Logs, "play.log") : ExeLog(IOPath.Combine(p.RunnerDir, "logs"));
+
+        /// "larp-amd amd-4.6.1": the fork and version of a build, or a program profile's name.
+        string Label(Profile p) => p == null ? "" : p.ForkId != null ? $"{ForkName(p.ForkId)} {p.Tag}" : p.Name;
+
+        /// A start script writes the engine's own log (*-runtime.log) beside play.log: show whichever is newer.
+        static string ExeLog(string dir)
+        {
+            var play = IOPath.Combine(dir, "play.log");
+            try
+            {
+                var rt = Directory.Exists(dir) ? new DirectoryInfo(dir).GetFiles("*-runtime.log").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault() : null;
+                if (rt != null && (!File.Exists(play) || rt.LastWriteTimeUtc >= File.GetLastWriteTimeUtc(play).AddSeconds(-30))) return rt.FullName;
+            }
+            catch { }
+            return play;
+        }
 
         void LoadLog(bool force)
         {
