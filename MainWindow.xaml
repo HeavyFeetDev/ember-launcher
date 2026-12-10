@@ -16,6 +16,22 @@
       <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
 
+    <!-- Ambient: the selected build's art, blurred once and dimmed, glowing behind the whole window; film grain on top -->
+    <Grid x:Name="Ambient" Grid.ColumnSpan="2" IsHitTestVisible="False">
+      <Rectangle x:Name="AmbA" Opacity="0" RenderOptions.BitmapScalingMode="Linear"/>
+      <Rectangle x:Name="AmbB" Opacity="0" RenderOptions.BitmapScalingMode="Linear"/>
+      <Rectangle x:Name="AmbShade">
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0.35,1">
+            <GradientStop Color="#6A08080C" Offset="0"/>
+            <GradientStop Color="#A808080C" Offset="0.55"/>
+            <GradientStop Color="#D808080C" Offset="1"/>
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+      <Rectangle x:Name="Grain" Opacity="0.04"/>
+    </Grid>
+
     <!-- ============ Sidebar ============ -->
     <Border x:Name="SidebarBorder" Grid.Column="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource StrokeSoft}" BorderThickness="0,0,1,0">
       <Grid Margin="18,0,18,18">
@@ -158,6 +174,9 @@
       </StackPanel>
 
       <!-- Hero -->
+      <Border Grid.Row="1" Margin="28,0,28,0" CornerRadius="22" MinHeight="250" x:Name="HeroShadow" IsHitTestVisible="False" Background="#08080C">
+        <Border.Effect><DropShadowEffect Color="Black" BlurRadius="46" ShadowDepth="12" Direction="270" Opacity="0.5" RenderingBias="Performance"/></Border.Effect>
+      </Border>
       <Border Grid.Row="1" Margin="28,0,28,0" CornerRadius="22" MinHeight="250" ClipToBounds="True" x:Name="Hero">
         <Border.Background>
           <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -167,6 +186,29 @@
           </LinearGradientBrush>
         </Border.Background>
         <Grid>
+          <!-- key art (two layers to crossfade between builds), panned with the mouse, and a scrim for the text -->
+          <Grid x:Name="ArtHost" IsHitTestVisible="False" ClipToBounds="True">
+            <Rectangle x:Name="HeroArtA" Opacity="0" RenderTransformOrigin="0.5,0.5" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <Rectangle x:Name="HeroArtB" Opacity="0" RenderTransformOrigin="0.5,0.5" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <Border x:Name="ArtScrim" Opacity="0">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                  <GradientStop Color="#F20A0A0F" Offset="0"/>
+                  <GradientStop Color="#C80A0A0F" Offset="0.42"/>
+                  <GradientStop Color="#550A0A0F" Offset="0.78"/>
+                  <GradientStop Color="#300A0A0F" Offset="1"/>
+                </LinearGradientBrush>
+              </Border.Background>
+            </Border>
+            <Border x:Name="ArtFloor" Opacity="0" VerticalAlignment="Bottom" Height="120">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                  <GradientStop Color="#000A0A0F" Offset="0"/>
+                  <GradientStop Color="#B00A0A0F" Offset="1"/>
+                </LinearGradientBrush>
+              </Border.Background>
+            </Border>
+          </Grid>
           <Canvas x:Name="Glow" IsHitTestVisible="False">
             <Ellipse x:Name="GlowA" Width="520" Height="360" Canvas.Left="520" Canvas.Top="-120" Fill="#FF2E63" Opacity="0.42">
               <Ellipse.Effect><BlurEffect Radius="140" KernelType="Gaussian" RenderingBias="Performance"/></Ellipse.Effect>
@@ -296,6 +338,22 @@
 
       <!-- Nav -->
       <Grid Grid.Row="2" Margin="28,22,28,12">
+        <Border x:Name="TabGlider" HorizontalAlignment="Left" Width="0" CornerRadius="10" IsHitTestVisible="False" Opacity="0">
+          <Border.RenderTransform><TranslateTransform x:Name="TabGliderMove"/></Border.RenderTransform>
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#2CFFFFFF" Offset="0"/>
+              <GradientStop Color="#14FFFFFF" Offset="1"/>
+            </LinearGradientBrush>
+          </Border.Background>
+          <Border.BorderBrush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#40FFFFFF" Offset="0"/>
+              <GradientStop Color="#0AFFFFFF" Offset="1"/>
+            </LinearGradientBrush>
+          </Border.BorderBrush>
+          <Border.BorderThickness>1</Border.BorderThickness>
+        </Border>
         <StackPanel x:Name="NavPills" Orientation="Horizontal">
           <RadioButton x:Name="NavBuilds" Content="Builds" Style="{StaticResource NavPill}" GroupName="nav" IsChecked="True" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavGraphics" Content="Graphics" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
@@ -303,6 +361,7 @@
           <RadioButton x:Name="NavSaves" Content="Saves" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavMods" Content="Mods" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavProfile" Content="Profile" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
+          <RadioButton x:Name="NavStats" Content="Stats" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
           <RadioButton x:Name="NavLog" Content="Log" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
         </StackPanel>
         <StackPanel x:Name="DiscoverBarTop" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center"/>
@@ -343,7 +402,13 @@
 
       <!-- Toast -->
       <Border x:Name="Toast" Grid.Row="3" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,32,28"
-              CornerRadius="12" Background="#1B1B25" BorderBrush="#2E2E3C" BorderThickness="1" Padding="16,11" Opacity="0" IsHitTestVisible="False">
+              CornerRadius="12" BorderThickness="1" Padding="16,11" Opacity="0" IsHitTestVisible="False">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#E0262632" Offset="0"/><GradientStop Color="#D8181820" Offset="1"/></LinearGradientBrush>
+        </Border.Background>
+        <Border.BorderBrush>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#50FFFFFF" Offset="0"/><GradientStop Color="#14FFFFFF" Offset="1"/></LinearGradientBrush>
+        </Border.BorderBrush>
         <Border.Effect><DropShadowEffect Color="Black" BlurRadius="24" ShadowDepth="4" Opacity="0.5"/></Border.Effect>
         <StackPanel Orientation="Horizontal">
           <Ellipse x:Name="ToastDot" Width="8" Height="8" Fill="{StaticResource Good}" VerticalAlignment="Center"/>

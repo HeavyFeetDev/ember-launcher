@@ -79,6 +79,7 @@ namespace Ember
 
         (string a, string b, string bg0, string bg1) PaletteFor()
         {
+            if (ArtPalette() is var art && art != null) return art.Value;
             if (page == "Discover") return ("#FF5A36", "#FFC15C", "#1C100E", "#140C0E");
             if (page == "Settings") return Palettes[4];
             if (cur == null) return Palettes[0];
@@ -117,7 +118,9 @@ namespace Ember
 
         void StartSweep()
         {
-            var sb = new Storyboard { RepeatBehavior = RepeatBehavior.Forever, Duration = TimeSpan.FromSeconds(7.5) };
+            sweepSb?.Stop();
+            var sb = sweepSb = new Storyboard { RepeatBehavior = RepeatBehavior.Forever, Duration = TimeSpan.FromSeconds(7.5) };
+            Timeline.SetDesiredFrameRate(sb, 30);
             var move = new DoubleAnimation(-500, 2400, TimeSpan.FromSeconds(1.9)) { BeginTime = TimeSpan.FromSeconds(1.2), EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
             Storyboard.SetTarget(move, Sweep);
             Storyboard.SetTargetProperty(move, new PropertyPath("RenderTransform.Children[1].X"));
@@ -129,7 +132,7 @@ namespace Ember
             Storyboard.SetTargetProperty(show, new PropertyPath(OpacityProperty));
             sb.Children.Add(move);
             sb.Children.Add(show);
-            sb.Begin();
+            sb.Begin(this, true);
         }
 
         // ---------------- sessions ----------------
@@ -152,6 +155,8 @@ namespace Ember
             if (liveSession == null) return;
             liveSession.Seconds = (DateTime.Now - liveSession.Start).TotalSeconds;
             liveSession.ExitCode = exitCode;
+            var stat = ReadRun(LogPathOf(running ?? cur));
+            if (stat != null) { liveSession.AvgFps = Math.Round(stat.Value.avg, 1); liveSession.LowFps = Math.Round(stat.Value.low, 1); liveSession.Flags = stat.Value.flags; }
             if (liveSession.Seconds >= 20) config.Sessions.Add(liveSession);   // a start that failed at once is not a session
             if (config.Sessions.Count > 1000) config.Sessions.RemoveRange(0, config.Sessions.Count - 1000);
             liveSession = null;

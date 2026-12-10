@@ -112,7 +112,7 @@ namespace Ember
         {
             InitializeComponent();
             var args = Environment.GetCommandLineArgs();
-            snapshot = args.Contains("--snapshot") || args.Contains("--install") || args.Contains("--uninstall") || args.Contains("--launch-plan");
+            snapshot = args.Contains("--snapshot") || args.Contains("--install") || args.Contains("--uninstall") || args.Contains("--launch-plan") || args.Contains("--fire-bench");
             if (snapshot)
             {
                 WindowStartupLocation = WindowStartupLocation.Manual;
@@ -137,19 +137,22 @@ namespace Ember
             discord.StatusChanged += () => Dispatcher.BeginInvoke(new Action(() => { if (page == "Settings") RenderPage(); }));
             Hero.SizeChanged += (s, e) => PlaceGlow();
             fire = new FireEffect(FireLayer) { Enabled = config.FireEffect && !snapshot };
-            Hero.MouseMove += (s, e) => fire.Move(e.GetPosition(FireLayer));
-            Hero.MouseLeave += (s, e) => fire.Leave();
+            // Press on the header to light a flame, hold and drag to carry it, let go and it burns out. Buttons in the
+            // header handle their own clicks, so pressing Play or a chip never lights it.
+            Hero.MouseLeftButtonDown += (s, e) => { fire.Ignite(e.GetPosition(FireLayer)); Hero.CaptureMouse(); };
+            Hero.MouseMove += (s, e) => { if (e.LeftButton == MouseButtonState.Pressed && Hero.IsMouseCaptured) fire.Move(e.GetPosition(FireLayer)); };
+            Hero.MouseLeftButtonUp += (s, e) => { if (Hero.IsMouseCaptured) Hero.ReleaseMouseCapture(); };
+            Hero.LostMouseCapture += (s, e) => fire.Leave();
             PlayBtn.MouseEnter += (s, e) => ScalePlay(1.035);
             PlayBtn.MouseLeave += (s, e) => ScalePlay(1.0);
         }
 
         async Task OnLoaded()
         {
-            AnimateGlow();
-            StartSweep();
+            InitShowcase();
             if (!snapshot) RunSplash();
             RenderSelfUpdate();
-            LiveDot.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.25, TimeSpan.FromSeconds(1.1)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+            UpdateAmbient();
             Select(config.Profiles.FirstOrDefault(p => p.Id == config.SelectedId) ?? config.Profiles.FirstOrDefault());
             var a = Environment.GetCommandLineArgs();
 
@@ -217,7 +220,7 @@ namespace Ember
             }
             var i = Array.IndexOf(a, "--tab");
             if (i >= 0 && i + 1 < a.Length)
-                foreach (var rb in new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavLog })
+                foreach (var rb in new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavStats, NavLog })
                     if (string.Equals(PageName(rb), a[i + 1], StringComparison.OrdinalIgnoreCase)) rb.IsChecked = true;
             if (i >= 0 && i + 1 < a.Length && a[i + 1].Equals("Discover", StringComparison.OrdinalIgnoreCase)) ShowDiscover();
             if (i >= 0 && i + 1 < a.Length && a[i + 1].Equals("Settings", StringComparison.OrdinalIgnoreCase)) Settings_Click(null, null);
@@ -225,6 +228,11 @@ namespace Ember
             if (j >= 0 && j + 1 < a.Length)
             {
                 await LoadPortWatch();
+                if (cur?.ForkId != null && cur.Kind != "custom") { await ForkArt.Ensure(cur.ForkId); lastPalette = null; RenderHero(); }
+                var sc = Array.IndexOf(a, "--scroll");
+                if (sc >= 0 && sc + 1 < a.Length) { PageScroll.UpdateLayout(); PageScroll.ScrollToVerticalOffset(double.Parse(a[sc + 1])); PageScroll.UpdateLayout(); }
+                var pq = Array.IndexOf(a, "--palette");
+                if (pq >= 0 && pq + 1 < a.Length) OpenPalette(a[pq + 1]);
                 for (int k = 0; k + 1 < a.Length; k++) if (a[k] == "--expand") { expanded.Add(a[k + 1]); try { await GitHub.Releases(a[k + 1]); } catch { } }
                 if (page == "Discover") RenderPage();
                 var su = Array.IndexOf(a, "--show-uninstall");
@@ -233,6 +241,52 @@ namespace Ember
                 {
                     RunSplash();
                     await Task.Delay(1350);
+                    SaveSnapshot(a[j + 1]);
+                    Close();
+                    return;
+                }
+                var fb = Array.IndexOf(a, "--fire-bench");
+                if (fb >= 0 && fb + 1 < a.Length)
+                {
+                    // CPU use (all of Ember's threads, WPF's render thread included) while the cursor moves over the
+                    // header for 10 s, then while idle for 10 s; written to the given file.
+                    fire.Enabled = true;
+                    forceAmbient = true; UpdateAmbient();
+                    await Task.Delay(1500);
+                    var me = System.Diagnostics.Process.GetCurrentProcess();
+                    double Cpu() { me.Refresh(); return me.TotalProcessorTime.TotalMilliseconds; }
+                    var sw = System.Diagnostics.Stopwatch.StartNew(); var c0 = Cpu();
+                    int k = 0;
+                    while (sw.Elapsed.TotalSeconds < 10)
+                    {
+                        fire.Move(new Point(160 + 300 + 280 * Math.Sin(k / 40.0), 150 - 50 * Math.Sin(k / 13.0)));
+                        k++; await Task.Delay(16);
+                    }
+                    var hover = (Cpu() - c0) / sw.Elapsed.TotalMilliseconds * 100 / Environment.ProcessorCount;
+                    fire.Leave();
+                    await Task.Delay(3000);
+                    sw.Restart(); c0 = Cpu();
+                    await Task.Delay(10000);
+                    var idle = (Cpu() - c0) / sw.Elapsed.TotalMilliseconds * 100 / Environment.ProcessorCount;
+                    forceAmbient = false; UpdateAmbient();
+                    await Task.Delay(20000);   // past .NET's warm-up recompiling
+                    if (a.Contains("--no-timer")) timer.Stop();
+                    sw.Restart(); c0 = Cpu();
+                    await Task.Delay(15000);
+                    var paused = (Cpu() - c0) / sw.Elapsed.TotalMilliseconds * 100 / Environment.ProcessorCount;
+                    File.WriteAllText(a[fb + 1], $"hover {hover:0.00}%, idle focused {idle:0.00}%, idle unfocused/gaming {paused:0.00}% of the CPU (all {Environment.ProcessorCount} logical cores)");
+                    Close();
+                    return;
+                }
+                if (a.Contains("--fire-click"))
+                {
+                    // A quick click (released after 0.1 s), pictured 0.3 s later: the short minimum burn keeps it lit.
+                    fire.Enabled = true;
+                    await Task.Delay(800);
+                    fire.Ignite(new Point(560, 170));
+                    await Task.Delay(100);
+                    fire.Leave();
+                    await Task.Delay(300);
                     SaveSnapshot(a[j + 1]);
                     Close();
                     return;
@@ -247,7 +301,8 @@ namespace Ember
                         fire.Move(new Point(120 + k * 9, 170 - 40 * Math.Sin(k / 9.0)));
                         await Task.Delay(16);
                     }
-                    await Task.Delay(120);
+                    var hold = a.Contains("--fire-hold") ? 1200 : 120;
+                    for (int k = 0; k < hold / 16; k++) { fire.Move(new Point(120 + 60 * 9, 170 - 40 * Math.Sin(60 / 9.0))); await Task.Delay(16); }
                     SaveSnapshot(a[j + 1]);
                     Close();
                     return;
@@ -316,8 +371,8 @@ namespace Ember
             Brush B(string hex) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; }
             bool mica = config.Backdrop == "mica";
             RootGrid.Background = glass ? B(mica ? "#B807070A" : "#9407070A") : (Brush)FindResource("Bg");
-            SidebarBorder.Background = glass ? B(mica ? "#900C0C12" : "#8C0C0C12") : (Brush)FindResource("Panel");
-            Application.Current.Resources["Card"] = glass ? B("#C4131319") : B("#121219");
+            SidebarBorder.Background = glass ? B(mica ? "#900C0C12" : "#8C0C0C12") : B("#C40C0C12");
+            Application.Current.Resources["Card"] = glass ? B("#A8131319") : B("#D8121219");
             Application.Current.Resources["StrokeSoft"] = glass ? B("#2A2A36") : B("#1A1A23");
         }
 
@@ -339,9 +394,9 @@ namespace Ember
             GlowA.RenderTransform = ta;
             GlowB.RenderTransform = tb;
             var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
-            ta.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-60, 50, TimeSpan.FromSeconds(11)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease });
-            tb.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-30, 40, TimeSpan.FromSeconds(8)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease });
-            GlowA.BeginAnimation(OpacityProperty, new DoubleAnimation(0.34, 0.5, TimeSpan.FromSeconds(6)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease });
+            ta.BeginAnimation(TranslateTransform.XProperty, Slow(new DoubleAnimation(-60, 50, TimeSpan.FromSeconds(11)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease }));
+            tb.BeginAnimation(TranslateTransform.YProperty, Slow(new DoubleAnimation(-30, 40, TimeSpan.FromSeconds(8)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease }));
+            GlowA.BeginAnimation(OpacityProperty, Slow(new DoubleAnimation(0.34, 0.5, TimeSpan.FromSeconds(6)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease }));
         }
 
         void ScalePlay(double to)
@@ -513,6 +568,7 @@ namespace Ember
         {
             Chips.Children.Clear();
             ApplyPalette();
+            UpdateHeroArt();
             PlayArea.Visibility = page == "Discover" || page == "Settings" ? Visibility.Collapsed : Visibility.Visible;
             if (page == "Discover") { RenderDiscoverHero(); return; }
             if (page == "Settings")
@@ -602,8 +658,9 @@ namespace Ember
             LogPage.Visibility = log ? Visibility.Visible : Visibility.Collapsed;
             PageScroll.Visibility = log ? Visibility.Collapsed : Visibility.Visible;
             SearchWrap.Visibility = page == "Graphics" || page == "Runner" || page == "Discover" ? Visibility.Visible : Visibility.Hidden;
-            SearchHint.Text = page == "Discover" ? "Search builds or repos" : "Search settings";
+            SearchHint.Text = page == "Discover" ? "Search builds  ·  Ctrl+K" : "Search settings  ·  Ctrl+K";
             NavPills.Visibility = page == "Discover" || page == "Settings" ? Visibility.Collapsed : Visibility.Visible;
+            Dispatcher.BeginInvoke(new Action(() => MoveGlider(false)), DispatcherPriority.Loaded);
             if (page == "Discover") { RenderDiscover(); return; }
             if (page == "Settings") { RenderSettings(); return; }
             if (cur == null) { Page.Children.Add(Empty("Nothing selected", "Pick a version in the library, or open Forks to download one.")); return; }
@@ -615,6 +672,7 @@ namespace Ember
                 case "Profile": RenderProfile(); break;
                 case "Saves": RenderSaves(); break;
                 case "Mods": RenderMods(); break;
+                case "Stats": RenderStats(); break;
                 case "Log": LoadLog(true); break;
             }
         }
@@ -636,9 +694,10 @@ namespace Ember
             if (body != null) stack.Children.Add(body);
             var card = new Border
             {
-                CornerRadius = new CornerRadius(16), Background = (Brush)FindResource("Card"),
+                CornerRadius = new CornerRadius(16),
                 BorderThickness = new Thickness(1), Padding = new Thickness(22, 18, 22, 18), Margin = new Thickness(0, 0, 0, 14), Child = stack,
             };
+            Glass(card);
             HoverGlow(card);
             return card;
         }
@@ -646,12 +705,16 @@ namespace Ember
         /// Cards warm up under the cursor: the border eases from ash to ember.
         void HoverGlow(Border card)
         {
-            var rest = ((SolidColorBrush)FindResource("StrokeSoft")).Color;
-            var hot = Color.FromArgb(0x70, 0xFF, 0x5A, 0x36);
-            var brush = new SolidColorBrush(rest);
+            // A glass edge: catches light along the top, fades towards the bottom; warms to ember on hover.
+            var restTop = Color.FromArgb(0x3A, 0xFF, 0xFF, 0xFF);
+            var restBottom = ((SolidColorBrush)FindResource("StrokeSoft")).Color;
+            var hotTop = Color.FromArgb(0xA0, 0xFF, 0x8A, 0x4A);
+            var hotBottom = Color.FromArgb(0x50, 0xFF, 0x5A, 0x36);
+            var brush = new LinearGradientBrush(restTop, restBottom, new Point(0, 0), new Point(0, 1));
+            brush.GradientStops[1].Offset = 0.45;
             card.BorderBrush = brush;
-            card.MouseEnter += (s, e) => brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(hot, TimeSpan.FromMilliseconds(180)));
-            card.MouseLeave += (s, e) => brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(rest, TimeSpan.FromMilliseconds(320)));
+            card.MouseEnter += (s, e) => { brush.GradientStops[0].BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(hotTop, TimeSpan.FromMilliseconds(180))); brush.GradientStops[1].BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(hotBottom, TimeSpan.FromMilliseconds(180))); };
+            card.MouseLeave += (s, e) => { brush.GradientStops[0].BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(restTop, TimeSpan.FromMilliseconds(320))); brush.GradientStops[1].BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(restBottom, TimeSpan.FromMilliseconds(320))); };
         }
 
         UIElement Empty(string title, string text) => Card(title, text, null);
@@ -1068,6 +1131,7 @@ namespace Ember
                 swatches.Children.Add(b);
             }
             sp.Children.Add(Row("Colour", "The badge colour in the library.", swatches));
+            if (cur.Kind != "custom" && cur.ForkId != null) sp.Children.Add(ArtRow());
 
             if (cur.Kind != "custom")
             {
@@ -1455,7 +1519,8 @@ namespace Ember
             var packBox = new StackPanel();
             if (packs == null)
             {
-                packBox.Children.Add(new TextBlock { Text = packsError != null ? "Could not load save packs: " + packsError : "Loading save packs…", FontSize = 12.5, Foreground = (Brush)FindResource("Muted") });
+                if (packsError != null) packBox.Children.Add(new TextBlock { Text = "Could not load save packs: " + packsError, FontSize = 12.5, Foreground = (Brush)FindResource("Muted") });
+                else for (int k = 0; k < 3; k++) packBox.Children.Add(Shimmer(30, double.NaN, 9));
                 if (!packsLoading && packsError == null) _ = LoadPacks();
             }
             else foreach (var p in packs)
@@ -1815,7 +1880,7 @@ namespace Ember
         void LeaveDiscover()
         {
             if (page != "Discover" && page != "Settings") return;
-            var rb = new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavLog }.FirstOrDefault(r => r.IsChecked == true) ?? NavBuilds;
+            var rb = new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavStats, NavLog }.FirstOrDefault(r => r.IsChecked == true) ?? NavBuilds;
             page = PageName(rb);
         }
 
@@ -1847,6 +1912,7 @@ namespace Ember
             if (pw == null) sub = pwError != null ? "Could not reach portwatch-vi.xyz: " + pwError : "Loading the live board…";
             else sub = $"AMD builds only  ·  updated {Ago(pw.Updated)}  ·  refreshes every minute" + (pw.Reference != null ? $"\nLab scores measured on {pw.Reference}. Versions install into Ember's own folder, side by side; saves, settings and caches are shared per fork; your custom builds are never touched." : "");
             Page.Children.Add(Card("AMD builds  ·  live", sub, null, actions));
+            if (pw == null && pwError == null) for (int k = 0; k < 4; k++) Page.Children.Add(ShimmerCard());
 
             IEnumerable<(string repo, string name, PwBuild pw)> list = AmdForks().Where(x => Matches(x.name, x.repo));
             list = pwSort switch
@@ -1949,13 +2015,14 @@ namespace Ember
                 stack.Children.Add(versions);
             }
 
-            return new Border
+            var dcard = Glass(new Border
             {
                 CornerRadius = new CornerRadius(16), Padding = new Thickness(22, 18, 22, 18), Margin = new Thickness(0, 0, 0, 10),
-                Background = (Brush)FindResource("Card"), BorderThickness = new Thickness(1),
-                BorderBrush = installed.Count > 0 ? new SolidColorBrush(Color.FromArgb(0x66, 0x3D, 0xDC, 0x97)) : (Brush)FindResource("StrokeSoft"),
-                Child = stack,
-            };
+                BorderThickness = new Thickness(1), Child = stack,
+            });
+            if (installed.Count > 0) dcard.BorderBrush = new LinearGradientBrush(Color.FromArgb(0x90, 0x3D, 0xDC, 0x97), Color.FromArgb(0x40, 0x3D, 0xDC, 0x97), 90);
+            else HoverGlow(dcard);
+            return dcard;
         }
 
         UIElement VersionList(string repo, List<InstallRecord> installed)
@@ -1964,7 +2031,8 @@ namespace Ember
             var rels = GitHub.Cached(repo);
             if (rels == null)
             {
-                box.Children.Add(new TextBlock { Text = forkErrors.ContainsKey(repo) ? "Releases could not be read." : "Reading releases from GitHub…", FontSize = 12.5, Foreground = (Brush)FindResource("Muted") });
+                if (forkErrors.ContainsKey(repo)) box.Children.Add(new TextBlock { Text = "Releases could not be read.", FontSize = 12.5, Foreground = (Brush)FindResource("Muted") });
+                else { box.Children.Add(Shimmer(34, double.NaN, 10)); box.Children.Add(Shimmer(34, double.NaN, 10)); }
                 if (!forkErrors.ContainsKey(repo))
                     GitHub.Releases(repo).ContinueWith(t =>
                     {
@@ -2147,6 +2215,7 @@ namespace Ember
 
         void UpdatePlayState()
         {
+            UpdateAmbient();
             if (Busy)
             {
                 PlayText.Text = "STOP";
@@ -2279,7 +2348,9 @@ namespace Ember
                 ? $"{Label(running)} is running  ·  {DateTime.Now - started:h\\:mm\\:ss}  ·  Stop closes it"
                 : $"Running  ·  {DateTime.Now - started:h\\:mm\\:ss}  ·  pid {proc.Id}";
             if (Busy && tick % 2 == 0) UpdatePerf();
-            if (tick % 2 == 0)
+            // Is a game already running outside Ember? Listing every process costs a little, so: every 5 s, and only
+            // while Ember is on screen (nobody sees the Play button otherwise).
+            if (tick % 5 == 0 && IsVisible && WindowState != WindowState.Minimized)
             {
                 bool ext;
                 try { ext = !Busy && Process.GetProcessesByName("larp").Length > 0; } catch { ext = false; }

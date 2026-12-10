@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/ember-banner.png" alt="Ember â€” the AMD-first compatibility launcher" width="100%">
+  <img src="assets/ember-banner.png" alt="Ember — the AMD-first compatibility launcher" width="100%">
 </p>
 
 <h3 align="center">The AMD-first compatibility launcher.</h3>
@@ -20,7 +20,7 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 
 ## Features
 
-**Discover â€” live, AMD only**
+**Discover — live, AMD only**
 - The live [PortWatch](https://portwatch-vi.xyz) board, filtered to builds with AMD reports: lab score, fps on AMD, crash rate, VRAM, RT, how many testers it works for. Refreshes every minute.
 - Every card is also the installer: open a fork, pick any release, install.
 
@@ -31,21 +31,24 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - Every version gets its own folder. Saves, settings and the shader cache are shared per fork, so switching versions keeps your progress.
 
 **Your builds stay yours**
-- Each version shows its **OFFICIAL** build and any **CUSTOM** builds you add (your own `larp.exe` variants). Play runs whichever you choose â€” nothing is copied or renamed.
+- Each version shows its **OFFICIAL** build and any **CUSTOM** builds you add (your own `larp.exe` variants). Play runs whichever you choose — nothing is copied or renamed.
 - Auto-update installs new official releases *beside* your current ones, never while you play, and never touches custom builds.
 
 **Tune every option**
 - **Graphics**: every game setting in `settings.ini`, generated from the file's own documentation, with search.
-- **Runner**: the larp `options.ini` (HDR, paper white, wave lanes, pipeline wait, Anti-Lag 2, game TAA, frame generationâ€¦), limited to the options that version understands.
+- **Runner**: the larp `options.ini` (HDR, paper white, wave lanes, pipeline wait, Anti-Lag 2, game TAA, frame generation…), limited to the options that version understands.
 - **Profile**: console (Series X/S), skip intro, extra arguments and environment variables per version.
 
 **Built to feel premium**
-- A splash where the Ember mark ignites, frosted-glass window (Acrylic or Mica), fire that follows your cursor over the header, and an ember burst when you press Play.
-- Each fork has its own header colours, with a soft light sweep; the Outfit display font; pages slide in card by card.
+- **Key art** in the header: a picture per fork (your own, the fork's README art, or the game's splash from your own game folder — never copied or shipped), with mouse parallax, a slow zoom and a crossfade between builds. The header's colours follow the picture.
+- **Glass**: the art glows, blurred, behind the whole window; translucent cards with a bright top edge and soft shadows, a sliding tab highlight, glass menus and toasts, faint film grain, over Windows' Acrylic or Mica backdrop.
+- **Real-time fire**: press on the header to light a flame, hold and drag to carry it; let go and it burns out. Simulated like fire in games (heat that rises and cools into flickering tongues, sparks), drawn as one small image.
+- A splash where the Ember mark ignites, a flare when you press Play, shimmer placeholders while things load, pages that slide in card by card.
+- **Command palette (Ctrl+K)**: play any build, open any tab, jump to any setting by name.
 
 **Knows how you play**
 - **Continue playing** on Discover: your last version, session length and latest save, one click to jump back in.
-- **Your sessions** per version: time played, longest session, crash-free streak, recent sessions.
+- **Stats tab**: time played, play time per day, and the **frame rate in the world for every session** (average and low), coloured by build and labelled with what it was set to (FSR mode, fast paths, HDR, Series S), so you can compare builds and settings.
 - **Live performance** while you play: fps (colour-coded), frame time, VRAM and RAM, right under the Play button.
 
 **A cache per build**
@@ -70,6 +73,9 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 
 **Discord**
 - Shows *Playing Ember* with the fork, build and game version you're running and a timer. Detects Discord automatically; the game's name is never shown.
+
+**Light on your PC**
+- Ambient motion runs at 30 fps and stops completely when Ember isn't the focused window or a game is running; the fire only runs while it burns. Idle, Ember uses about 0.1% of the CPU, and nothing while you play.
 
 **Updates itself**
 - Ember checks its own GitHub releases, downloads a new version in the background (checked against GitHub's SHA-256) and installs it when it restarts — or right away with *Restart* in the bottom-left corner. Never while you play; can be turned off in Settings.
@@ -119,7 +125,8 @@ For larp packages Ember starts the chosen `larp*.exe` directly with the same `LA
 |---|---|
 | `Ember.exe --install owner/repo [tag]` | install a release without the window (newest full release without a tag) |
 | `Ember.exe --uninstall owner/repo tag` | remove a version and everything of it |
-| `Ember.exe --tab Discover --snapshot out.png` | render a page to a PNG (docs, bug reports) |
+| `Ember.exe --tab Discover --snapshot out.png` | render a page to a PNG (docs, bug reports); `--select owner/repo` picks the build |
+| `Ember.exe --select owner/repo --launch-plan out.txt` | write what Play would start (program, arguments, settings) without starting it |
 
 ## Building
 
@@ -140,7 +147,7 @@ Ember is free and open source, built and tested on a Radeon PC in spare time. If
 - Live data: [PortWatch](https://portwatch-vi.xyz) community reports.
 - Community save packs: the `saves` folder of [isaac-btw/AmericasLauncher](https://github.com/isaac-btw/AmericasLauncher/tree/HEAD/saves).
 - Mods in the catalog belong to their authors; each entry links to its repository and license.
-- The compatibility layers Ember installs belong to their authors â€” see each fork's repository and license.
+- The compatibility layers Ember installs belong to their authors — see each fork's repository and license.
 
 ## Disclaimer
 

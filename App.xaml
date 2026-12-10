@@ -166,9 +166,15 @@
                        IsReadOnly="{TemplateBinding IsReadOnly}"/>
               <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
                      AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-                <Border Background="#14141C" BorderBrush="#2A2A38" BorderThickness="1" CornerRadius="10" Margin="0,6,0,0" Padding="4"
+                <Border BorderThickness="1" CornerRadius="10" Margin="0,6,0,0" Padding="4"
                         MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
                         MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                  <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#EE22222D" Offset="0"/><GradientStop Color="#EA15151C" Offset="1"/></LinearGradientBrush>
+                  </Border.Background>
+                  <Border.BorderBrush>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#48FFFFFF" Offset="0"/><GradientStop Color="#12FFFFFF" Offset="1"/></LinearGradientBrush>
+                  </Border.BorderBrush>
                   <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
                 </Border>
               </Popup>
@@ -304,7 +310,6 @@
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#D8D8E4"/></Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="#1A1A24"/>
                 <Setter Property="Foreground" Value="White"/>
               </Trigger>
             </ControlTemplate.Triggers>

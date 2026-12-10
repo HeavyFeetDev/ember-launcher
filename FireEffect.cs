@@ -3,98 +3,120 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 
 namespace Ember
 {
-    /// A small fire that follows the cursor over a Canvas: a warm glow eases after the pointer and glowing embers
-    /// rise off it, drifting, flickering and fading. Runs on the render loop only while something is visible.
+    /// A small fire that follows the cursor over a Canvas, simulated the way real-time fire is in games and demos:
+    /// a low-resolution heat field (a quarter of the layer's size) is fed heat at the cursor; heat rises, spreads
+    /// a little and cools through a scrolling noise map, which forms flickering flame tongues; a colour ramp turns
+    /// heat into white-hot core, yellow, orange, deep red and fading smoke. Sparks with short trails are drawn into
+    /// the same bitmap. One WriteableBitmap, scaled up smoothly by the GPU, is the only element drawn.
+    /// Cost: about 15,000 cells updated at most 60 times a second, only while something is burning; it stops
+    /// entirely once the field has cooled.
     public sealed class FireEffect
     {
-        sealed class Particle
-        {
-            public Ellipse Shape;
-            public ScaleTransform Scale;
-            public TranslateTransform Move;
-            public double X, Y, VX, VY, Age, Life, Size, Seed, Rise;
-            public bool Alive;
-        }
+        const int Cell = 4;             // screen pixels per heat cell
+        const int MaxW = 360, MaxH = 96;
+        const double StepTime = 1.0 / 60;
+
+        sealed class Spark { public double X, Y, VX, VY, Age, Life, Seed, PX, PY; }
 
         readonly Canvas layer;
-        readonly List<Particle> embers = new List<Particle>();
+        readonly Image image = new Image { IsHitTestVisible = false, Stretch = Stretch.Fill };
+        readonly Ellipse glow;
+        readonly TranslateTransform glowMove = new TranslateTransform();
         readonly Random rng = new Random();
-        readonly Ellipse glow, core;
-        readonly TranslateTransform glowMove = new TranslateTransform(), coreMove = new TranslateTransform();
-        static readonly Brush[] Brushes = MakeBrushes();
-        const int Max = 160;
+        readonly List<Spark> sparks = new List<Spark>();
+        static readonly uint[] Ramp = MakeRamp();
 
-        Point cursor, glowAt;
-        bool hover, running, enabled = true;
-        double glowOpacity, spawnDebt, lastTime = -1;
+        WriteableBitmap bitmap;
+        int w, h;
+        float[] heat, next;
+        byte[] cool;                    // cooling noise, twice the field's height so it can scroll
+        uint[] pixels;
+        int coolScroll;
+
+        Point cursor, lastCursor, glowAt;
+        bool hover, running, enabled = true, hadCursor;
+        double lastTime = -1, acc, glowOpacity, sinceHeat, holdUntil, releaseAt = -1;
+
+        static double Clock() => Environment.TickCount64 / 1000.0;
 
         public FireEffect(Canvas layer)
         {
             this.layer = layer;
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.Linear);
             glow = new Ellipse
             {
-                Width = 300, Height = 300, Opacity = 0, IsHitTestVisible = false, RenderTransform = glowMove,
-                Fill = Radial(("#FF6A3A", 0.42, 0), ("#FF2E63", 0.16, 0.45), ("#FF2E63", 0, 1)),
-            };
-            core = new Ellipse
-            {
-                Width = 90, Height = 116, Opacity = 0, IsHitTestVisible = false, RenderTransform = coreMove,
-                Fill = Radial(("#FFF3C4", 0.55, 0), ("#FFB347", 0.35, 0.35), ("#FF5A36", 0, 1)),
+                Width = 260, Height = 260, Opacity = 0, IsHitTestVisible = false, RenderTransform = glowMove,
+                Fill = Radial(("#FF7A2E", 0.30, 0), ("#FF2E63", 0.10, 0.5), ("#FF2E63", 0, 1)),
             };
             layer.Children.Add(glow);
-            layer.Children.Add(core);
+            layer.Children.Add(image);
+            layer.SizeChanged += (s, e) => { if (running) Resize(); };
         }
 
         public bool Enabled
         {
             get => enabled;
-            set { enabled = value; if (!value) { hover = false; foreach (var e in embers) Kill(e); glowOpacity = 0; glow.Opacity = core.Opacity = 0; } }
+            set
+            {
+                enabled = value;
+                if (!value) { hover = false; sparks.Clear(); if (heat != null) { Array.Clear(heat, 0, heat.Length); Draw(); } glowOpacity = 0; glow.Opacity = 0; Stop(); }
+            }
         }
 
         public void Move(Point p)
         {
             if (!enabled) return;
-            if (!hover) glowAt = p;
-            var d = (p - cursor).Length;
+            if (!hover || !hadCursor) { lastCursor = p; glowAt = p; }
             cursor = p;
-            hover = true;
-            // Faster movement throws more embers.
-            spawnDebt += Math.Min(8, d / 7.0);
+            hover = hadCursor = true;
             Start();
         }
 
-        public void Leave() => hover = false;
+        /// Lights the flame at a point; even a quick click burns for a moment before it is let go.
+        public void Ignite(Point p)
+        {
+            if (!enabled) return;
+            hover = false;          // a fresh flame: no trail from wherever the last one was
+            Move(p);
+            releaseAt = -1;
+            holdUntil = Clock() + 0.45;
+            for (int i = 0; i < 10; i++)
+                AddSpark(p.X + (rng.NextDouble() - 0.5) * 16, p.Y, (rng.NextDouble() - 0.5) * 160, -(120 + rng.NextDouble() * 160), 0.5 + rng.NextDouble() * 0.6);
+        }
 
-        /// A one-off burst of embers flying out from a point (the Play button igniting).
+        /// Stops feeding the flame (it burns out), but not before a click's short minimum burn.
+        public void Leave()
+        {
+            if (Clock() < holdUntil) { releaseAt = holdUntil; return; }
+            hover = false;
+        }
+
+        /// A one-off burst from a point (the Play button igniting): a flare of heat and sparks thrown outwards.
         public void Burst(Point at, int count)
         {
             if (!enabled) return;
+            Start();
+            if (heat == null) return;
+            Heat(at.X, at.Y, 9, 1.0, 0.9);
             for (int i = 0; i < count; i++)
             {
-                var keep = cursor;
-                cursor = at;
-                Spawn();
-                cursor = keep;
-                var p = embers[LastSpawned];
-                var angle = rng.NextDouble() * Math.PI * 2;
-                var speed = 120 + rng.NextDouble() * 260;
-                p.VX = Math.Cos(angle) * speed;
-                p.VY = Math.Sin(angle) * speed * 0.7 - 80;
-                p.Life *= 1.2;
+                var a = rng.NextDouble() * Math.PI * 2;
+                var v = 140 + rng.NextDouble() * 300;
+                AddSpark(at.X, at.Y, Math.Cos(a) * v, Math.Sin(a) * v * 0.7 - 90, 0.7 + rng.NextDouble() * 0.8);
             }
-            glowAt = at;
-            Start();
+            glowAt = at; glowOpacity = Math.Max(glowOpacity, 0.8);
         }
-
-        int LastSpawned;
 
         void Start()
         {
             if (running) return;
+            if (layer.ActualWidth < 8 || layer.ActualHeight < 8) return;
+            Resize();
             running = true;
             lastTime = -1;
             CompositionTarget.Rendering += Tick;
@@ -102,99 +124,229 @@ namespace Ember
 
         void Stop()
         {
+            if (!running) return;
             running = false;
             CompositionTarget.Rendering -= Tick;
+        }
+
+        void Resize()
+        {
+            int nw = Math.Clamp((int)Math.Ceiling(layer.ActualWidth / Cell), 8, MaxW);
+            int nh = Math.Clamp((int)Math.Ceiling(layer.ActualHeight / Cell), 8, MaxH);
+            if (nw == w && nh == h && bitmap != null) { Place(); return; }
+            w = nw; h = nh;
+            heat = new float[w * h];
+            next = new float[w * h];
+            pixels = new uint[w * h];
+            bitmap = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null);
+            image.Source = bitmap;
+            // Cooling noise: random values smoothed a few times, so flames break up into soft tongues, not static.
+            cool = new byte[w * h * 2];
+            var raw = new double[w * h * 2];
+            for (int i = 0; i < raw.Length; i++) raw[i] = rng.NextDouble();
+            for (int pass = 0; pass < 3; pass++)
+                for (int y = 0; y < h * 2; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int i = y * w + x;
+                        double s = raw[i] * 2 + raw[y * w + (x + 1) % w] + raw[y * w + (x + w - 1) % w] + raw[((y + 1) % (h * 2)) * w + x] + raw[((y + h * 2 - 1) % (h * 2)) * w + x];
+                        raw[i] = s / 6;
+                    }
+            double lo = double.MaxValue, hi = double.MinValue;
+            foreach (var v in raw) { lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
+            for (int i = 0; i < raw.Length; i++) cool[i] = (byte)Math.Round((raw[i] - lo) / Math.Max(1e-6, hi - lo) * 255);
+            Place();
+        }
+
+        void Place()
+        {
+            image.Width = w * Cell; image.Height = h * Cell;
+            Canvas.SetLeft(image, 0); Canvas.SetTop(image, 0);
         }
 
         void Tick(object sender, EventArgs e)
         {
             var now = ((RenderingEventArgs)e).RenderingTime.TotalSeconds;
+            if (releaseAt >= 0 && Clock() >= releaseAt) { releaseAt = -1; hover = false; }
             if (lastTime < 0) { lastTime = now; return; }
-            var dt = Math.Min(0.05, now - lastTime);
+            var dt = Math.Min(0.1, now - lastTime);
             lastTime = now;
             if (dt <= 0) return;
+            acc += dt;
+            if (acc < StepTime) return;           // at most 60 updates a second, whatever the monitor's refresh rate
+            int steps = Math.Min(3, (int)(acc / StepTime));
+            acc -= steps * StepTime;
+            if (acc > StepTime) acc = 0;
 
-            // Glow eases after the cursor and fades in/out with hover.
-            var follow = 1 - Math.Exp(-dt * 9);
+            for (int s = 0; s < steps; s++) Step(now);
+            Draw();
+
+            // A soft light under the flame, easing after the cursor.
+            var follow = 1 - Math.Exp(-StepTime * steps * 10);
             glowAt = new Point(glowAt.X + (cursor.X - glowAt.X) * follow, glowAt.Y + (cursor.Y - glowAt.Y) * follow);
-            glowOpacity += ((hover ? 1 : 0) - glowOpacity) * (1 - Math.Exp(-dt * (hover ? 6 : 3)));
-            var flicker = 0.88 + 0.12 * Math.Sin(now * 23) * Math.Sin(now * 7.3);
-            glow.Opacity = glowOpacity * flicker;
-            core.Opacity = glowOpacity * (0.75 + 0.25 * flicker);
-            glowMove.X = glowAt.X - glow.Width / 2; glowMove.Y = glowAt.Y - glow.Height / 2;
-            coreMove.X = glowAt.X - core.Width / 2; coreMove.Y = glowAt.Y - core.Height * 0.62;
+            glowOpacity += ((hover ? 1 : 0) - glowOpacity) * (1 - Math.Exp(-StepTime * steps * (hover ? 5 : 2.5)));
+            glow.Opacity = glowOpacity * (0.85 + 0.15 * Math.Sin(now * 19) * Math.Sin(now * 6.1));
+            glowMove.X = glowAt.X - glow.Width / 2; glowMove.Y = glowAt.Y - glow.Height * 0.6;
 
-            // A steady flame while hovering, plus what movement added.
-            if (hover) spawnDebt += dt * 75;
-            while (spawnDebt >= 1) { Spawn(); spawnDebt -= 1; }
+            if (!hover && sparks.Count == 0 && sinceHeat > 1.5 && glowOpacity < 0.01) { glow.Opacity = 0; Stop(); }
+        }
 
-            int alive = 0;
-            foreach (var p in embers)
+        void Step(double now)
+        {
+            // Heat at the cursor, along the path it moved (fast moves leave a trail of flame).
+            if (hover)
             {
-                if (!p.Alive) continue;
-                p.Age += dt;
-                var t = p.Age / p.Life;
-                if (t >= 1) { Kill(p); continue; }
-                alive++;
-                p.VY -= p.Rise * dt;                                   // heat rises, faster as it goes
-                p.VX += Math.Sin(p.Age * 5.5 + p.Seed) * 38 * dt;      // turbulence
-                p.VX *= 1 - 0.9 * dt;
-                p.X += p.VX * dt;
-                p.Y += p.VY * dt;
-                var s = (1 - t * 0.6) * (0.85 + 0.15 * Math.Sin(p.Age * 30 + p.Seed));
-                p.Scale.ScaleX = p.Scale.ScaleY = s;
-                p.Move.X = p.X - p.Size / 2; p.Move.Y = p.Y - p.Size / 2;
-                p.Shape.Opacity = t < 0.1 ? t / 0.1 : Math.Pow(1 - t, 1.1);
+                var d = cursor - lastCursor;
+                int n = Math.Max(1, (int)(d.Length / (Cell * 1.5)));
+                for (int i = 1; i <= n; i++)
+                {
+                    var p = lastCursor + d * ((double)i / n);
+                    Heat(p.X, p.Y + 10, 5.5, 0.62, 0.85);
+                }
+                if (rng.NextDouble() < 0.18 + Math.Min(0.5, d.Length / 60)) AddSpark(cursor.X + (rng.NextDouble() - 0.5) * 14, cursor.Y - 4, (rng.NextDouble() - 0.5) * 70 + d.X * 2, -(90 + rng.NextDouble() * 120), 0.5 + rng.NextDouble() * 0.7);
+                lastCursor = cursor;
             }
-            if (!hover && alive == 0 && glowOpacity < 0.01) { glow.Opacity = core.Opacity = 0; Stop(); }
-        }
 
-        void Spawn()
-        {
-            Particle p = null;
-            foreach (var e in embers) if (!e.Alive) { p = e; break; }
-            if (p == null)
+            // Heat rises one row a step, spreading between neighbours and drifting with a slow sway; the
+            // scrolling noise cools it unevenly, which is what shapes the tongues.
+            coolScroll = (coolScroll + 1) % (h * 2);
+            // A gentle, changing breeze: leans the heat a fraction of a cell, never a whole cell per row.
+            float wind = (float)(Math.Sin(now * 1.3) * 0.16 + Math.Sin(now * 3.7 + 1.1) * 0.08);
+            float wl = 1 + wind, wr = 1 - wind;
+            float total = 0;
+            for (int y = 0; y < h - 1; y++)
             {
-                if (embers.Count >= Max) return;
-                p = new Particle { Scale = new ScaleTransform(), Move = new TranslateTransform() };
-                var group = new TransformGroup();
-                group.Children.Add(p.Scale);
-                group.Children.Add(p.Move);
-                p.Shape = new Ellipse { IsHitTestVisible = false, RenderTransform = group };
-                embers.Add(p);
-                layer.Children.Add(p.Shape);
+                int row = y * w, below = (y + 1) * w;
+                int crow = ((y + coolScroll) % (h * 2)) * w;
+                for (int x = 0; x < w; x++)
+                {
+                    int xl = x > 0 ? x - 1 : 0, xr = x < w - 1 ? x + 1 : w - 1;
+                    float v = (heat[below + xl] * wr + heat[below + x] * 2 + heat[below + xr] * wl) * 0.25f;
+                    v = v * 0.975f + heat[row + x] * 0.015f - cool[crow + x] * 0.00016f - 0.003f;
+                    if (v < 0) v = 0;
+                    next[row + x] = v;
+                    total += v;
+                }
             }
-            bool spark = rng.NextDouble() < 0.18;
-            p.Size = spark ? 3.5 + rng.NextDouble() * 3.5 : 11 + rng.NextDouble() * 17;
-            p.Shape.Width = p.Shape.Height = p.Size;
-            p.Scale.CenterX = p.Scale.CenterY = p.Size / 2;
-            p.Shape.Fill = spark ? Brushes[0] : Brushes[1 + rng.Next(Brushes.Length - 1)];
-            p.X = cursor.X + (rng.NextDouble() - 0.5) * 22;
-            p.Y = cursor.Y + (rng.NextDouble() - 0.3) * 14;
-            p.VX = (rng.NextDouble() - 0.5) * (spark ? 120 : 50);
-            p.VY = -(spark ? 120 + rng.NextDouble() * 140 : 40 + rng.NextDouble() * 70);
-            p.Rise = spark ? 90 : 60 + rng.NextDouble() * 60;
-            p.Life = spark ? 0.6 + rng.NextDouble() * 0.7 : 0.7 + rng.NextDouble() * 0.8;
-            p.Seed = rng.NextDouble() * 10;
-            p.Age = 0;
-            p.Alive = true;
-            p.Shape.Visibility = Visibility.Visible;
-            LastSpawned = embers.IndexOf(p);
+            Array.Clear(next, (h - 1) * w, w);
+            var t = heat; heat = next; next = t;
+            sinceHeat = total > 0.5f ? 0 : sinceHeat + StepTime;
+
+            // Sparks: buoyant, flickering, slowed by the air.
+            for (int i = sparks.Count - 1; i >= 0; i--)
+            {
+                var s = sparks[i];
+                s.Age += StepTime;
+                if (s.Age >= s.Life) { sparks.RemoveAt(i); continue; }
+                s.PX = s.X; s.PY = s.Y;
+                s.VY -= 160 * StepTime;
+                s.VX += Math.Sin(s.Age * 9 + s.Seed) * 260 * StepTime;
+                s.VX *= 1 - 1.6 * StepTime; s.VY *= 1 - 0.9 * StepTime;
+                s.X += s.VX * StepTime; s.Y += s.VY * StepTime;
+            }
         }
 
-        static void Kill(Particle p)
+        /// Adds heat in a soft disc around a point in layer coordinates (radius in cells, 0..1 strength).
+        void Heat(double px, double py, double radius, double strength, double jitter)
         {
-            p.Alive = false;
-            p.Shape.Visibility = Visibility.Collapsed;
+            int cx = (int)(px / Cell), cy = (int)(py / Cell), r = (int)Math.Ceiling(radius);
+            for (int y = cy - r; y <= cy + r; y++)
+            {
+                if (y < 0 || y >= h) continue;
+                for (int x = cx - r; x <= cx + r; x++)
+                {
+                    if (x < 0 || x >= w) continue;
+                    double d = Math.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / radius;
+                    if (d > 1) continue;
+                    var add = (float)(strength * (1 - d * d) * (1 - jitter + jitter * rng.NextDouble()));
+                    int i = y * w + x;
+                    heat[i] = Math.Min(1.15f, heat[i] + add);
+                }
+            }
         }
 
-        static Brush[] MakeBrushes() => new Brush[]
+        void AddSpark(double x, double y, double vx, double vy, double life)
         {
-            Radial(("#FFFDF2", 1, 0), ("#FFD27A", 0.9, 0.4), ("#FF8A2B", 0, 1)),                  // spark
-            Radial(("#FFF1C1", 1, 0), ("#FFB347", 0.85, 0.3), ("#FF5A36", 0.35, 0.65), ("#FF2E63", 0, 1)),
-            Radial(("#FFE3A3", 0.95, 0), ("#FF8A2B", 0.75, 0.35), ("#FF2E63", 0.3, 0.7), ("#C8102E", 0, 1)),
-            Radial(("#FFD08A", 0.9, 0), ("#FF5A36", 0.7, 0.4), ("#C8102E", 0, 1)),
-        };
+            if (sparks.Count >= 48) return;
+            sparks.Add(new Spark { X = x, Y = y, PX = x, PY = y, VX = vx, VY = vy, Life = life, Seed = rng.NextDouble() * 10 });
+        }
+
+        void Draw()
+        {
+            if (bitmap == null) return;
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                float v = heat[i];
+                pixels[i] = v <= 0.004f ? 0u : Ramp[v >= 1 ? 255 : (int)(v * 255)];
+            }
+            foreach (var s in sparks)
+            {
+                double life = 1 - s.Age / s.Life;
+                uint c = SparkColor(life);
+                // A short trail from the last position: brightest at the head.
+                for (int k = 0; k <= 2; k++)
+                {
+                    double f = k / 2.0;
+                    int x = (int)((s.X + (s.PX - s.X) * f * 2.2) / Cell), y = (int)((s.Y + (s.PY - s.Y) * f * 2.2) / Cell);
+                    if (x < 0 || y < 0 || x >= w || y >= h) continue;
+                    pixels[y * w + x] = Max(pixels[y * w + x], k == 0 ? c : Scale(c, 0.55 - 0.2 * k));
+                }
+            }
+            bitmap.WritePixels(new Int32Rect(0, 0, w, h), pixels, w * 4, 0);
+        }
+
+        static uint SparkColor(double life)
+        {
+            // White-yellow when fresh, cooling to orange and fading out.
+            byte a = (byte)(255 * Math.Min(1, life * 1.6));
+            double r = 1, g = 0.55 + 0.4 * life, b = 0.15 + 0.55 * life * life;
+            return Pack(r, g, b, a / 255.0);
+        }
+
+        static uint Max(uint p, uint q) => ((p >> 24) >= (q >> 24)) ? p : q;
+
+        static uint Scale(uint c, double f)
+        {
+            uint a = (uint)((c >> 24) * f), r = (uint)(((c >> 16) & 255) * f), g = (uint)(((c >> 8) & 255) * f), b = (uint)((c & 255) * f);
+            return (a << 24) | (r << 16) | (g << 8) | b;
+        }
+
+        /// Premultiplied BGRA from 0..1 colour and alpha.
+        static uint Pack(double r, double g, double b, double a)
+        {
+            a = Math.Clamp(a, 0, 1);
+            uint A = (uint)Math.Round(a * 255), R = (uint)Math.Round(Math.Clamp(r, 0, 1) * a * 255), G = (uint)Math.Round(Math.Clamp(g, 0, 1) * a * 255), B = (uint)Math.Round(Math.Clamp(b, 0, 1) * a * 255);
+            return (A << 24) | (R << 16) | (G << 8) | B;
+        }
+
+        /// Heat to colour, the way flame looks: faint dark smoke at the cool edges, deep red, orange, yellow, and a
+        /// near-white core; opacity rises with heat so the cool parts melt into the header.
+        static uint[] MakeRamp()
+        {
+            var stops = new (double t, double r, double g, double b, double a)[]
+            {
+                (0.00, 0.30, 0.05, 0.05, 0.00),
+                (0.06, 0.45, 0.07, 0.06, 0.22),   // faint ember haze at the tips
+                (0.16, 0.85, 0.14, 0.06, 0.58),   // deep red
+                (0.30, 1.00, 0.36, 0.08, 0.82),   // red-orange
+                (0.48, 1.00, 0.58, 0.14, 0.93),   // orange
+                (0.68, 1.00, 0.80, 0.34, 0.98),   // yellow
+                (0.86, 1.00, 0.94, 0.68, 1.00),   // pale yellow
+                (1.00, 1.00, 0.99, 0.90, 1.00),   // white-hot
+            };
+            var ramp = new uint[256];
+            for (int i = 0; i < 256; i++)
+            {
+                double t = i / 255.0;
+                int k = 0;
+                while (k < stops.Length - 2 && t > stops[k + 1].t) k++;
+                var p = stops[k]; var q = stops[k + 1];
+                double f = (t - p.t) / (q.t - p.t);
+                f = f * f * (3 - 2 * f);
+                ramp[i] = Pack(p.r + (q.r - p.r) * f, p.g + (q.g - p.g) * f, p.b + (q.b - p.b) * f, p.a + (q.a - p.a) * f);
+            }
+            return ramp;
+        }
 
         static RadialGradientBrush Radial(params (string color, double alpha, double offset)[] stops)
         {

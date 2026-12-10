@@ -110,6 +110,9 @@ namespace Ember
         public DateTime Start { get; set; }
         public double Seconds { get; set; }
         public int ExitCode { get; set; }
+        public double AvgFps { get; set; }      // in the world, from the log (0: not recorded)
+        public double LowFps { get; set; }      // 5th percentile of the 5-second readings
+        public string Flags { get; set; }       // what the run was set to: upscaler mode, fast paths, HDR, Series S
     }
 
     public class IniEntry
