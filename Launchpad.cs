@@ -558,7 +558,7 @@ namespace Ember
             var list = new List<(string, string, double)>();
             foreach (var kv in jobs) list.Add((ForkName(kv.Key), kv.Value.Text, kv.Value.Frac));
             foreach (var id in catalogBusy.Where(x => !x.StartsWith("rel:"))) list.Add((id, "Installing mod", -1));
-            if (fetching) list.Add(("AMD FSR and DirectX 12 runtime", "Downloading", -1));
+            if (fetching) list.Add((Gpu.Nvidia ? "DLSS, FSR and DirectX 12 runtime" : "AMD FSR and DirectX 12 runtime", "Downloading", -1));
             if (selfDownloading) list.Add(($"Ember {selfLatest?.Tag}", $"Downloading · {selfFrac:P0}", selfFrac));
             return list;
         }

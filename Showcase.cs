@@ -335,6 +335,41 @@ namespace Ember
         // ================= Stats =================
 
         static readonly Regex StatLine = new Regex(@"(\d+(?:\.\d+)?) fps, .*?(\d+) draws/frame", RegexOptions.Compiled);
+        static readonly Regex PrepPart = new Regex(@"\(([\d.]+) ms preparing", RegexOptions.Compiled);
+        static readonly Regex PacingLine = new Regex(@"times between presents over \d+ frames: .*?99th ([\d.]+), longest ([\d.]+)", RegexOptions.Compiled);
+
+        /// The CPU side of a run, from the same log: median frame preparation, draws, 1% low and hitches, in the world.
+        public static (double prep, double draws, double onePct, int hitches)? ReadCpu(string log)
+        {
+            try
+            {
+                if (log == null || !File.Exists(log)) return null;
+                using var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var sr = new StreamReader(fs);
+                var prep = new List<double>(); var draws = new List<double>(); var p99 = new List<double>();
+                int hitches = 0; (double p99, double longest)? pacing = null;
+                string line;
+                while ((line = sr.ReadLine()) != null)
+                {
+                    var pm = PacingLine.Match(line);
+                    if (pm.Success) { pacing = (double.Parse(pm.Groups[1].Value, CultureInfo.InvariantCulture), double.Parse(pm.Groups[2].Value, CultureInfo.InvariantCulture)); continue; }
+                    var m = StatLine.Match(line);
+                    if (!m.Success) continue;
+                    var d = int.Parse(m.Groups[2].Value);
+                    if (d < 1500) { pacing = null; continue; }   // menus and loading screens
+                    draws.Add(d);
+                    var pp = PrepPart.Match(line);
+                    if (pp.Success) prep.Add(double.Parse(pp.Groups[1].Value, CultureInfo.InvariantCulture));
+                    if (pacing != null) { p99.Add(pacing.Value.p99); if (pacing.Value.longest > 100) hitches++; }
+                    pacing = null;
+                }
+                if (draws.Count < 6) return null;
+                static double Median(List<double> l) { if (l.Count == 0) return 0; var s = l.OrderBy(x => x).ToList(); return s[s.Count / 2]; }
+                var mp99 = Median(p99);
+                return (Median(prep), Median(draws), mp99 > 0 ? 1000 / mp99 : 0, hitches);
+            }
+            catch { return null; }
+        }
         static readonly string[] SeriesHex = { "#338CED", "#E76624", "#00A888" };   // dark categorical slots 1-3 (validated order)
         const string OtherHex = "#8E8EA3";
 
@@ -435,6 +470,8 @@ namespace Ember
                 Page.Children.Add(Card("Frame rate in the world, by session", "Dot: average of the 5-second readings while in the world (menus and loading left out). Line: down to the low (5th percentile). Sessions before Ember 1.6 aren't included.", body));
             }
 
+            CompareBuildsCard(all);
+
             // ---- the same data as a table ----
             var table = new StackPanel();
             table.Children.Add(SessionRow("When", "Build", "Length", "FPS", "Low", "Set to", header: true));
@@ -443,6 +480,69 @@ namespace Ember
                     s.AvgFps > 0 ? $"{s.AvgFps:0}" : "—", s.LowFps > 0 ? $"{s.LowFps:0}" : "—",
                     string.IsNullOrEmpty(s.Flags) ? (s.ExitCode != 0 ? $"exit {s.ExitCode}" : "") : s.Flags + (s.ExitCode != 0 ? $" · exit {s.ExitCode}" : "")));
             Page.Children.Add(Card("Recent sessions", null, table));
+        }
+
+        /// Builds of this fork side by side, from their recorded sessions (the newest 10 of each): frame rate, lows,
+        /// CPU time per frame and per 1,000 draws (fair across lighter and heavier scenes), hitches. The best value
+        /// in each column is coloured.
+        void CompareBuildsCard(List<SessionRec> all)
+        {
+            var groups = all.Where(s => s.AvgFps > 0).GroupBy(s => s.Build ?? "?")
+                .Select(g => g.OrderBy(s => s.Start).Skip(Math.Max(0, g.Count() - 10)).ToList())
+                .Where(l => l.Count > 0).ToList();
+            if (groups.Count < 2)
+            {
+                Page.Children.Add(Card("Compare builds", groups.Count == 1
+                    ? $"Play another build of this fork (a custom build, or another version) and its numbers appear here beside {groups[0][0].Build}. For a fair test, play the same route in both."
+                    : "Play two builds of this fork and their frame rate, lows and CPU time appear here side by side.", null));
+                return;
+            }
+            static double Avg(IEnumerable<double> v) { var l = v.Where(x => x > 0).ToList(); return l.Count == 0 ? 0 : l.Average(); }
+            var rows = groups.Select(l => new
+            {
+                Build = l[0].Build ?? "?", N = l.Count,
+                Fps = Avg(l.Select(s => s.AvgFps)), Low = Avg(l.Select(s => s.LowFps)), One = Avg(l.Select(s => s.OnePctFps)),
+                Prep = Avg(l.Select(s => s.PrepMs)), PerK = Avg(l.Where(s => s.PrepMs > 0 && s.Draws > 0).Select(s => s.PrepMs / s.Draws * 1000)),
+                // Only sessions that recorded the CPU side count (older ones have no hitch count, not zero hitches).
+                HitchesPerHour = l.Where(s => s.PrepMs > 0).Sum(s => s.Seconds) > 0 ? l.Where(s => s.PrepMs > 0).Sum(s => s.Hitches) / (l.Where(s => s.PrepMs > 0).Sum(s => s.Seconds) / 3600.0) : 0,
+                HasCpu = l.Any(s => s.PrepMs > 0),
+            }).OrderByDescending(r => r.Fps).ToList();
+            double Best(Func<dynamic, double> f, bool high) { var v = rows.Select(r => f(r)).Where(x => x > 0).ToList(); return v.Count == 0 ? -1 : high ? v.Max() : v.Min(); }
+            double bFps = Best(r => r.Fps, true), bLow = Best(r => r.Low, true), bOne = Best(r => r.One, true), bPrep = Best(r => r.Prep, false), bPerK = Best(r => r.PerK, false);
+            double bHitch = rows.Any(r => r.HasCpu) ? rows.Where(r => r.HasCpu).Min(r => r.HitchesPerHour) : -1;
+
+            var grid = new Grid();
+            var widths = new[] { 2.2, 0.8, 1, 1, 1, 1.1, 1.3, 1.1 };
+            foreach (var w in widths) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w, GridUnitType.Star) });
+            int row = 0;
+            void Cell(int c, string text, bool header = false, bool best = false, bool left = false)
+            {
+                var t = new TextBlock
+                {
+                    Text = text, FontSize = header ? 11 : 13, TextTrimming = TextTrimming.CharacterEllipsis,
+                    FontWeight = header ? FontWeights.SemiBold : best ? FontWeights.Bold : FontWeights.Normal,
+                    Foreground = header ? (Brush)FindResource("Faint") : best ? (Brush)FindResource("Accent") : (Brush)FindResource("Text"),
+                    TextAlignment = left ? TextAlignment.Left : TextAlignment.Right, Margin = new Thickness(0, 5, left ? 0 : 12, 5),
+                };
+                Grid.SetRow(t, row); Grid.SetColumn(t, c); grid.Children.Add(t);
+            }
+            grid.RowDefinitions.Add(new RowDefinition());
+            string[] heads = { "BUILD", "SESSIONS", "FPS", "LOW", "1% LOW", "CPU MS", "CPU / 1K DRAWS", "HITCHES / H" };
+            for (int c = 0; c < heads.Length; c++) Cell(c, heads[c], header: true, left: c == 0);
+            static bool Same(double a, double b) => a > 0 && Math.Abs(a - b) < 1e-9;
+            foreach (var r in rows)
+            {
+                row++; grid.RowDefinitions.Add(new RowDefinition());
+                Cell(0, r.Build, left: true);
+                Cell(1, r.N.ToString());
+                Cell(2, $"{r.Fps:0.0}", best: Same(r.Fps, bFps));
+                Cell(3, r.Low > 0 ? $"{r.Low:0.0}" : "—", best: Same(r.Low, bLow));
+                Cell(4, r.One > 0 ? $"{r.One:0.0}" : "—", best: Same(r.One, bOne));
+                Cell(5, r.Prep > 0 ? $"{r.Prep:0.0}" : "—", best: Same(r.Prep, bPrep));
+                Cell(6, r.PerK > 0 ? $"{r.PerK:0.00}" : "—", best: Same(r.PerK, bPerK));
+                Cell(7, r.HasCpu ? $"{r.HitchesPerHour:0}" : "—", best: r.HasCpu && Math.Abs(r.HitchesPerHour - bHitch) < 1e-9);
+            }
+            Page.Children.Add(Card("Compare builds", "The newest 10 sessions of each build, in the world only. CPU / 1K DRAWS is the fairest CPU number when scenes differ; for fps, play the same route in each. Hitches: frames over 100 ms. Best in each column is coloured.", grid));
         }
 
         Border Tile(string title, string value, string sub)

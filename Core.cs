@@ -132,6 +132,10 @@ namespace Ember
         public double AvgFps { get; set; }      // in the world, from the log (0: not recorded)
         public double LowFps { get; set; }      // 5th percentile of the 5-second readings
         public string Flags { get; set; }       // what the run was set to: upscaler mode, fast paths, HDR, Series S
+        public double PrepMs { get; set; }      // median CPU time preparing a frame, in the world (0: not recorded)
+        public double Draws { get; set; }       // median draws per frame, in the world
+        public double OnePctFps { get; set; }   // 1% low: from the median of the 99th-percentile frame times
+        public int Hitches { get; set; }        // 5-second windows whose longest frame took over 100 ms
     }
 
     public class IniEntry
@@ -346,6 +350,20 @@ namespace Ember
             catch { return true; }
         }
         static readonly Regex VersionRx = new Regex(@"amd-\d+\.\d+(?:\.\d+)?(?:-[a-z0-9]+)*", RegexOptions.Compiled);
+
+        /// What to call a build: the version string inside the exe when it has one ("amd-4.6.1"), else the tag the
+        /// official build was installed from ("v1.3.1-amd-rc.4"), else a custom build's name from its file
+        /// ("larp.cpu-pack.exe" is "cpu-pack").
+        public static string Label(string exe, string runnerDir)
+        {
+            var v = Read(exe).Version;
+            if (v != "unknown build") return v;
+            var rec = string.IsNullOrEmpty(runnerDir) ? null : InstallRecord.Load(runnerDir);
+            if (rec != null && !string.IsNullOrEmpty(rec.Tag) && string.Equals(rec.ExePath, exe, StringComparison.OrdinalIgnoreCase)) return rec.Tag;
+            var n = System.IO.Path.GetFileNameWithoutExtension(exe) ?? "";
+            if (n.StartsWith("larp.", StringComparison.OrdinalIgnoreCase)) n = n.Substring(5);
+            return n.Length > 0 && !n.Equals("larp", StringComparison.OrdinalIgnoreCase) ? n : rec?.Tag ?? "custom build";
+        }
 
         public static BuildInfo Read(string path)
         {
@@ -670,7 +688,14 @@ namespace Ember
                 env["LARP_DATA_DIR"] = paths.DataDir;
                 var fsr = ExeEngine.FsrDir(prof.Exe);
                 if (fsr != null) env["LARP_FSR_PATH"] = fsr;
-                else notes?.Add("AMD FSR is not installed for this build, so it runs without upscaling or frame generation. The Runner tab can download it.");
+                var dlss = ExeEngine.DlssDir(prof.Exe);
+                if (dlss != null) env["LARP_DLSS_PATH"] = dlss;
+                var sl = ExeEngine.StreamlineDir(prof.Exe);
+                if (sl != null) env["LARP_STREAMLINE_DIR"] = sl;
+                if (fsr == null && (Gpu.Amd || dlss == null))
+                    notes?.Add(Gpu.Nvidia
+                        ? "Neither DLSS nor AMD FSR is installed for this build, so it runs without upscaling or frame generation. The Runner tab can download them."
+                        : "AMD FSR is not installed for this build, so it runs without upscaling or frame generation. The Runner tab can download it.");
                 if (O("hdr") == "on") env["LARP_HDR"] = "1";
                 if (O("cpu_fast_paths") == "on") foreach (var v in ExeEngine.FastPathVars) env[v] = "1";
                 if (O("hdr_paper_white") is string pw && pw != "default") env["LARP_HDR_PAPER_WHITE"] = pw;

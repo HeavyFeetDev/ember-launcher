@@ -29,6 +29,7 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - Releases are downloaded from GitHub and checked against GitHub's SHA-256 before anything is installed.
 - When a fork publishes separate packages per GPU (AMD / NVIDIA / Intel Arc / Linux), Ember only offers the one for your card.
 - Forks that publish no downloads can be built from source (git + cargo).
+- Builds that ship their own runtime downloader (VODKA's `get-runtimes.ps1`) get what your card needs at install: the DirectX 12 runtime, FSR, and on NVIDIA also DLSS and Streamline (frame generation, Reflex). The Runner tab shows each one and can fetch what's missing.
 - Every version gets its own folder. Saves, settings and the shader cache are shared per fork, so switching versions keeps your progress.
 
 **Your builds stay yours**
@@ -62,6 +63,7 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 **Knows how you play**
 - **Continue playing** on Discover: your last version, session length and latest save, one click to jump back in.
 - **Stats tab**: time played, play time per day, and the **frame rate in the world for every session** (average and low), coloured by build and labelled with what it was set to (FSR mode, fast paths, HDR, Series S), so you can compare builds and settings.
+- **Compare builds** (Stats): every build of a fork side by side from its recent sessions: fps, low, 1% low, CPU time per frame and per 1,000 draws, and hitches, with the best value in each column highlighted.
 - **Live performance** while you play: fps (colour-coded), frame time, VRAM and RAM, right under the Play button.
 
 **A cache per build**

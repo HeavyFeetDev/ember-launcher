@@ -647,8 +647,8 @@ namespace Ember
                 string O(string k) => o.TryGetValue(k, out var v) ? v : "default";
                 AddChip("Build", "…");
                 var chip = (Border)Chips.Children[0];
-                var exe = cur.Exe;
-                Task.Run(() => BuildInfo.Read(exe)).ContinueWith(t => SetChip(chip, "Build", t.Result.Version), TaskScheduler.FromCurrentSynchronizationContext());
+                var exe = cur.Exe; var rdir = cur.RunnerDir;
+                Task.Run(() => BuildInfo.Label(exe, rdir)).ContinueWith(t => SetChip(chip, "Build", t.Result), TaskScheduler.FromCurrentSynchronizationContext());
                 AddChip("HDR", O("hdr") == "on" ? "On" : "Off", O("hdr") == "on");
                 var fg = st.Get("frame_generation", "default");
                 AddChip("Frame gen", fg == "off" || fg == "default" ? "Off" : fg, fg != "off" && fg != "default");
@@ -987,7 +987,8 @@ namespace Ember
                 mid.Children.Add(titleRow); mid.Children.Add(meta);
                 Grid.SetColumn(mid, 1);
                 row.Children.Add(mid);
-                Task.Run(() => BuildInfo.Read(exe)).ContinueWith(t => { title.Text = t.Result.Version; meta.Text += $"  ·  {t.Result.Hash}"; }, TaskScheduler.FromCurrentSynchronizationContext());
+                var rdir2 = cur.RunnerDir;
+                Task.Run(() => (label: BuildInfo.Label(exe, rdir2), info: BuildInfo.Read(exe))).ContinueWith(t => { title.Text = t.Result.label; meta.Text += $"  ·  {t.Result.info.Hash}"; }, TaskScheduler.FromCurrentSynchronizationContext());
 
                 FrameworkElement right;
                 if (active)
@@ -1157,10 +1158,19 @@ namespace Ember
             {
                 var comp = new StackPanel();
                 bool fsr = ExeEngine.FsrDir(prof.Exe) != null, d3d = ExeEngine.HasD3D12(prof.Exe);
-                comp.Children.Add(Row("AMD FSR", fsr ? "Installed: upscaling and FSR frame generation are available." : "Missing: the game runs without upscaling or frame generation.", new TextBlock { Text = fsr ? "Installed" : "Missing", Foreground = (Brush)FindResource(fsr ? "Good" : "Accent"), VerticalAlignment = VerticalAlignment.Center }));
-                comp.Children.Add(Row("DirectX 12 runtime", d3d ? "Microsoft's Agility SDK beside the build." : "Missing: Windows' own (older) DirectX 12 runtime is used.", new TextBlock { Text = d3d ? "Installed" : "Missing", Foreground = (Brush)FindResource(d3d ? "Good" : "Accent"), VerticalAlignment = VerticalAlignment.Center }));
+                bool script = ExeEngine.RuntimeScript(prof.Exe) != null;
+                TextBlock State(bool ok) => new TextBlock { Text = ok ? "Installed" : "Missing", Foreground = (Brush)FindResource(ok ? "Good" : "Accent"), VerticalAlignment = VerticalAlignment.Center };
+                if (Gpu.Nvidia)
+                {
+                    bool dlss = ExeEngine.DlssDir(prof.Exe) != null, sl = ExeEngine.StreamlineDir(prof.Exe) != null;
+                    comp.Children.Add(Row("NVIDIA DLSS", dlss ? "Installed: DLSS upscaling is available." : "Missing: no DLSS upscaling (FSR still works if installed).", State(dlss)));
+                    comp.Children.Add(Row("NVIDIA Streamline", sl ? "Installed: DLSS frame generation and Reflex are available." : "Missing: no DLSS frame generation or Reflex.", State(sl)));
+                }
+                comp.Children.Add(Row("AMD FSR", fsr ? "Installed: upscaling and FSR frame generation are available." : "Missing: the game runs without FSR upscaling or frame generation.", State(fsr)));
+                comp.Children.Add(Row("DirectX 12 runtime", d3d ? "Microsoft's Agility SDK beside the build." : "Missing: Windows' own (older) DirectX 12 runtime is used.", State(d3d)));
                 FrameworkElement action = null;
-                if ((!fsr || !d3d) && ExeEngine.CanFetch(prof.Exe))
+                bool missing = script ? ExeEngine.MissingRuntimes(prof.Exe).Count > 0 : (!fsr || !d3d);
+                if (missing && ExeEngine.CanFetch(prof.Exe))
                     action = Btn(fetching ? "Downloading…" : "Download missing", async () =>
                     {
                         if (fetching) return;
@@ -1170,7 +1180,9 @@ namespace Ember
                         catch (Exception ex) { ToastMsg(ex.Message, false); }
                         finally { fetching = false; if (page == "Runner") RenderPage(); }
                     }, accent: true);
-                Page.Children.Add(Card("Components", "Downloaded by the build itself from AMD and Microsoft, into its own folder.", comp, action));
+                Page.Children.Add(Card("Components", script
+                    ? "Downloaded by the build's own script (every file checked against its SHA-256) from Microsoft, AMD" + (Gpu.Nvidia ? " and NVIDIA" : "") + ", into its own folder."
+                    : "Downloaded by the build itself from AMD and Microsoft, into its own folder.", comp, action));
             }
         }
 
@@ -1432,7 +1444,7 @@ namespace Ember
                 var cur = running;   // the build that was started, not the one being looked at
                 fork = cur.ForkId != null ? ForkName(cur.ForkId) : null;
                 repoUrl = cur.ForkId != null && IsRepo(cur.ForkId) ? "https://github.com/" + cur.ForkId : null;
-                string build = cur.Kind == "larp" ? BuildInfo.Read(cur.Exe).Version : IOPath.GetFileNameWithoutExtension(cur.Exe);
+                string build = cur.Kind == "larp" ? BuildInfo.Label(cur.Exe, cur.RunnerDir) : IOPath.GetFileNameWithoutExtension(cur.Exe);
                 bool custom = cur.Kind == "larp" && !string.Equals(cur.Exe, InstallRecord.Load(cur.RunnerDir)?.ExePath, StringComparison.OrdinalIgnoreCase);
                 var details = fork != null ? $"Playing on {fork} {cur.Tag}" : $"Running {cur.Name}";
                 var game = GameVersion();
@@ -2461,7 +2473,7 @@ namespace Ember
             var ran = DateTime.Now - started;
             var ran_ = running ?? cur;
             if (ran_ != null && code != 0 && !stoppedByUser)
-                config.LastCrash = new CrashRec { ProfileId = ran_.Id, ExitCode = code, When = DateTime.Now, Seconds = ran.TotalSeconds, Build = ran_.Kind == "larp" ? BuildInfo.Read(ran_.Exe).Version : IOPath.GetFileName(ran_.Exe) };
+                config.LastCrash = new CrashRec { ProfileId = ran_.Id, ExitCode = code, When = DateTime.Now, Seconds = ran.TotalSeconds, Build = ran_.Kind == "larp" ? BuildInfo.Label(ran_.Exe, ran_.RunnerDir) : IOPath.GetFileName(ran_.Exe) };
             else if (ran_ != null && code == 0 && config.LastCrash?.ProfileId == ran_.Id) config.LastCrash = null;
             stoppedByUser = false;
             foreach (var r in Store.Installed().Where(r => r.Kind == "larp")) Catalog.ResumeLoaders(r.Dir);

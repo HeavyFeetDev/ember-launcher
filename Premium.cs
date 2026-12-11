@@ -153,7 +153,7 @@ namespace Ember
             liveSession = new SessionRec
             {
                 ProfileId = running.Id, ForkId = running.ForkId, Tag = running.Tag, Start = sessionStart,
-                Build = running.Kind == "larp" ? BuildInfo.Read(running.Exe).Version : IOPath.GetFileNameWithoutExtension(running.Exe),
+                Build = running.Kind == "larp" ? BuildInfo.Label(running.Exe, running.RunnerDir) : IOPath.GetFileNameWithoutExtension(running.Exe),
             };
         }
 
@@ -164,6 +164,8 @@ namespace Ember
             liveSession.ExitCode = exitCode;
             var stat = ReadRun(LogPathOf(running ?? cur));
             if (stat != null) { liveSession.AvgFps = Math.Round(stat.Value.avg, 1); liveSession.LowFps = Math.Round(stat.Value.low, 1); }
+            var cpu = ReadCpu(LogPathOf(running ?? cur));
+            if (cpu != null) { liveSession.PrepMs = Math.Round(cpu.Value.prep, 2); liveSession.Draws = Math.Round(cpu.Value.draws); liveSession.OnePctFps = Math.Round(cpu.Value.onePct, 1); liveSession.Hitches = cpu.Value.hitches; }
             liveSession.Flags = string.Join(", ", new[] { sessionPreset != null ? "preset " + sessionPreset : null, stat?.flags }.Where(f => !string.IsNullOrEmpty(f)));
             if (liveSession.Seconds >= 20) config.Sessions.Add(liveSession);   // a start that failed at once is not a session
             if (config.Sessions.Count > 1000) config.Sessions.RemoveRange(0, config.Sessions.Count - 1000);

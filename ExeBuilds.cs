@@ -161,9 +161,49 @@ namespace Ember
 
         public static bool HasD3D12(string exe) => File.Exists(Path.Combine(Path.GetDirectoryName(exe), "D3D12", "D3D12Core.dll"));
 
-        /// Whether the build can download them itself (MiniXS has get-fsr and get-d3d12 commands).
+        /// NVIDIA's DLSS DLLs (dlss\nvngx_dlss.dll), or null.
+        public static string DlssDir(string exe)
+        {
+            var d = Path.Combine(Path.GetDirectoryName(exe), "dlss");
+            return File.Exists(Path.Combine(d, "nvngx_dlss.dll")) ? d : null;
+        }
+
+        /// NVIDIA Streamline (DLSS frame generation and Reflex: streamline\sl.interposer.dll), or null.
+        public static string StreamlineDir(string exe)
+        {
+            var d = Path.Combine(Path.GetDirectoryName(exe), "streamline");
+            return File.Exists(Path.Combine(d, "sl.interposer.dll")) ? d : null;
+        }
+
+        /// A package's own runtime downloader (VODKA's scripts\get-runtimes.ps1: pinned SHA-256 downloads of the
+        /// D3D12 runtime, DLSS, Streamline, FSR and SDL3 into folders beside the exe), or null.
+        public static string RuntimeScript(string exe)
+        {
+            var dir = Path.GetDirectoryName(exe);
+            var s = Path.Combine(dir, "scripts", "get-runtimes.ps1");
+            return File.Exists(s) ? s : null;
+        }
+
+        /// What a runtime-script package is missing for this graphics card mode, as the script's component names.
+        public static List<string> MissingRuntimes(string exe)
+        {
+            var list = new List<string>();
+            if (!HasD3D12(exe)) list.Add("D3D12");
+            if (FsrDir(exe) == null) list.Add("FSR");
+            if (!File.Exists(Path.Combine(Path.GetDirectoryName(exe), "SDL3.dll"))) list.Add("SDL3");
+            if (Gpu.Nvidia)
+            {
+                if (DlssDir(exe) == null) list.Add("DLSS");
+                if (StreamlineDir(exe) == null) list.Add("Streamline");
+            }
+            return list;
+        }
+
+        /// Whether the build can download them itself (MiniXS has get-fsr and get-d3d12 commands; VODKA has a
+        /// get-runtimes.ps1 script).
         public static bool CanFetch(string exe)
         {
+            if (RuntimeScript(exe) != null) return true;
             try { var t = Encoding.Latin1.GetString(File.ReadAllBytes(exe)); return t.Contains("get-fsr") && t.Contains("get-d3d12"); } catch { return false; }
         }
 
@@ -173,6 +213,30 @@ namespace Ember
         {
             var done = new List<string>();
             var dir = Path.GetDirectoryName(exe);
+            var script = RuntimeScript(exe);
+            if (script != null)
+            {
+                // The package's own downloader checks every file against its pinned SHA-256. Run through -Command so
+                // the component list arrives as an array (-File would pass "D3D12,FSR" as one word).
+                var want = MissingRuntimes(exe);
+                if (want.Count == 0) return done;
+                var cmd = $"& '{script.Replace("'", "''")}' -Components {string.Join(",", want)}";
+                var ps = new ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -Command \"{cmd}\"")
+                { WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                using (var pr = Process.Start(ps))
+                {
+                    var so = pr.StandardOutput.ReadToEndAsync(); var se = pr.StandardError.ReadToEndAsync();
+                    await Task.Run(() => pr.WaitForExit(900000));
+                    await Task.WhenAll(so, se);
+                }
+                var still = MissingRuntimes(exe);
+                foreach (var c in want)
+                {
+                    var name = c switch { "D3D12" => "DirectX 12 runtime", "FSR" => "AMD FSR", "SDL3" => "SDL3 (controllers)", "DLSS" => "NVIDIA DLSS", "Streamline" => "NVIDIA Streamline (frame generation, Reflex)", _ => c };
+                    done.Add(still.Contains(c) ? $"{name} download failed" : $"{name} installed");
+                }
+                return done;
+            }
             async Task<bool> Run(string args)
             {
                 var psi = new ProcessStartInfo(exe, args) { WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
