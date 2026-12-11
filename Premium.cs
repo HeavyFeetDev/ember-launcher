@@ -82,9 +82,9 @@ namespace Ember
         (string a, string b, string bg0, string bg1) PaletteFor()
         {
             if (ArtPalette() is var art && art != null) return art.Value;
-            if (page == "Discover") return ("#FF5A36", "#FFC15C", "#1C100E", "#140C0E");
+            if (page == "Discover") return Gpu.Nvidia ? ("#76B900", "#1FC9A8", "#0E1A0C", "#0A120E") : ("#FF5A36", "#FFC15C", "#1C100E", "#140C0E");
             if (page == "Settings") return Palettes[4];
-            if (cur == null) return Palettes[0];
+            if (cur == null) return Gpu.Nvidia ? ("#76B900", "#1FC9A8", "#0E1A0C", "#0A120E") : Palettes[0];
             if (cur.Kind == "custom") return Palettes[2];
             var repo = (cur.ForkId ?? "").ToLowerInvariant();
             if (repo == "iceboerg00/larp-amd") return Palettes[0];

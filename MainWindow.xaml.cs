@@ -36,8 +36,13 @@ namespace Ember
 
         static readonly string[] Accents = { "#FF2E63", "#FF8A2B", "#B84DFF", "#2EC5FF", "#3DDC97", "#FFD23F" };
 
-        /// Forks shown even before PortWatch answers (the two larp packages for AMD).
-        static readonly (string repo, string name)[] Pinned = { ("iceboerg00/larp-amd", "larp-amd"), ("larpcity/larp", "LarpCity") };
+        /// Forks shown even before PortWatch answers: the two larp packages for AMD, LarpCity for NVIDIA.
+        static (string repo, string name)[] Pinned => Gpu.Nvidia
+            ? new[] { ("larpcity/larp", "LarpCity") }
+            : new[] { ("iceboerg00/larp-amd", "larp-amd"), ("larpcity/larp", "LarpCity") };
+
+        /// Options only the other vendor's cards have, left off the Graphics and Runner pages.
+        static bool VendorHidden(string key) => Gpu.Nvidia && (key == "antilag2" || key == "amd_leave_out");
 
         static readonly string[] FeaturedSettings =
         {
@@ -110,6 +115,11 @@ namespace Ember
 
         public MainWindow()
         {
+            // The graphics card mode first: the accent colours are read as the window's XAML loads.
+            Gpu.Set(AppConfig.Load().GpuMode);
+            var gpuEarly = Array.IndexOf(Environment.GetCommandLineArgs(), "--gpu");
+            if (gpuEarly >= 0 && gpuEarly + 1 < Environment.GetCommandLineArgs().Length) Gpu.Set(Environment.GetCommandLineArgs()[gpuEarly + 1]);
+            Gpu.ApplyTheme();
             InitializeComponent();
             var args = Environment.GetCommandLineArgs();
             snapshot = args.Contains("--snapshot") || args.Contains("--install") || args.Contains("--uninstall") || args.Contains("--launch-plan") || args.Contains("--fire-bench");
@@ -121,6 +131,10 @@ namespace Ember
                 ShowInTaskbar = false;
             }
             config = AppConfig.Load();
+            Gpu.Set(config.GpuMode);
+            // Test switch: --gpu amd|nvidia shows that vendor's builds for this run only (nothing is saved).
+            var gpuArg = Array.IndexOf(args, "--gpu");
+            if (gpuArg >= 0 && gpuArg + 1 < args.Length) Gpu.Set(args[gpuArg + 1]);
             if (string.IsNullOrWhiteSpace(config.GameDir))
             {
                 // First start: no game folder yet; Settings (or a version's Profile tab) sets it.
@@ -160,6 +174,7 @@ namespace Ember
             InitModDrop();
             InitButtonPress();
             BrandWord.Content = Wordmark.Make(24);
+            ApplyGpuBranding();
             SplashWord.Content = Wordmark.Make(56);
             InitToasts();
             if (snapshot) Dispatcher.BeginInvoke(new Action(() => PolishDemos(a)), DispatcherPriority.Loaded);
@@ -473,7 +488,7 @@ namespace Ember
             DiscoverItem.Background = disc ? new SolidColorBrush(Color.FromRgb(0x17, 0x17, 0x1F)) : Brushes.Transparent;
             DiscoverItem.BorderBrush = disc ? (Brush)FindResource("Stroke") : Brushes.Transparent;
             DiscoverBar.Visibility = disc ? Visibility.Visible : Visibility.Collapsed;
-            if (pw != null) { int nb = NewBuildCount(); DiscoverSub.Text = $"{pw.Builds.Count(b => b.IsAmd)} AMD builds · " + (nb > 0 ? $"{nb} new" : $"updated {Ago(pw.Updated)}"); }
+            if (pw != null) { int nb = NewBuildCount(); DiscoverSub.Text = $"{pw.Builds.Count(b => b.ForGpu)} {Gpu.Label} builds · " + (nb > 0 ? $"{nb} new" : $"updated {Ago(pw.Updated)}"); }
             UpdateJumpList();
             ProfileCount.Text = config.Profiles.Count.ToString();
             var forks = config.Profiles.Where(p => p.ForkId != null).GroupBy(p => p.ForkId.ToLowerInvariant())
@@ -608,7 +623,7 @@ namespace Ember
             if (page == "Settings")
             {
                 HeroTitle.Text = "Settings";
-                HeroSub.Text = "Discord presence and the game folder for every installed version.";
+                HeroSub.Text = "Graphics card, Discord presence and the game folder for every installed version.";
                 StatusText.Text = "EMBER";
                 StatusDot.Fill = (Brush)FindResource("Accent");
                 AddChip("Discord", DiscordState().text, discord.Connected && discord.Status == "Connected");
@@ -618,7 +633,7 @@ namespace Ember
             if (cur == null)
             {
                 HeroTitle.Text = "Ember";
-                HeroSub.Text = "Open Discover to install an AMD build, or add any program.";
+                HeroSub.Text = $"Open Discover to install an {Gpu.Label} build, or add any program.";
                 UpdatePlayState();
                 return;
             }
@@ -703,7 +718,7 @@ namespace Ember
             Dispatcher.BeginInvoke(new Action(() => MoveGlider(false)), DispatcherPriority.Loaded);
             if (page == "Discover") { RenderDiscover(); return; }
             if (page == "Settings") { RenderSettings(); return; }
-            if (cur == null) { Page.Children.Add(EmptyArt("Nothing here yet", "Pick a build in the library, or find one on Discover: every AMD build PortWatch tracks, ready to install.", "Open Discover", () => Discover_Click(null, null))); return; }
+            if (cur == null) { Page.Children.Add(EmptyArt("Nothing here yet", $"Pick a build in the library, or find one on Discover: every {Gpu.Label} build PortWatch tracks, ready to install.", "Open Discover", () => Discover_Click(null, null))); return; }
             switch (page)
             {
                 case "Builds": RenderBuilds(); WhatsNewCards(); break;
@@ -1046,14 +1061,14 @@ namespace Ember
                 Combo(e.Values, e.Value, e.FreeForm, v => { doc.Set(e.Key, v); ToastMsg($"{e.Title}: {v}"); RenderHero(); }), e.Key);
 
             var featured = new StackPanel();
-            foreach (var k in FeaturedSettings)
+            foreach (var k in FeaturedSettings.Where(k => !VendorHidden(k)))
             {
                 var e = doc.Entries.FirstOrDefault(x => x.Key == k);
                 if (e != null && Matches(e.Key, e.Title, e.Description)) featured.Children.Add(EntryRow(e));
             }
             if (featured.Children.Count > 0) Page.Children.Add(Card("Essentials", "Shared by every version of this fork. Saved to settings.ini as you change them.", featured));
 
-            foreach (var group in doc.Entries.Where(e => !FeaturedSettings.Contains(e.Key)).GroupBy(e => e.Section))
+            foreach (var group in doc.Entries.Where(e => !FeaturedSettings.Contains(e.Key) && !VendorHidden(e.Key)).GroupBy(e => e.Section))
             {
                 var sp = new StackPanel();
                 foreach (var e in group.Where(e => Matches(e.Key, e.Title, e.Description))) sp.Children.Add(EntryRow(e));
@@ -1089,11 +1104,11 @@ namespace Ember
             }
 
             var featured = new StackPanel();
-            foreach (var k in FeaturedOptions.Where(defaults.ContainsKey))
+            foreach (var k in FeaturedOptions.Where(k => defaults.ContainsKey(k) && !VendorHidden(k)))
                 if (Matches(k, IniDoc.Pretty(k), OptionHelp.TryGetValue(k, out var h) ? h : "")) featured.Children.Add(OptRow(k));
             if (featured.Children.Count > 0) Page.Children.Add(Card("Essentials", "options.ini of this version, read at every launch.", featured));
             var rest = new StackPanel();
-            foreach (var k in defaults.Keys.Where(k => !FeaturedOptions.Contains(k)).OrderBy(k => k))
+            foreach (var k in defaults.Keys.Where(k => !FeaturedOptions.Contains(k) && !VendorHidden(k)).OrderBy(k => k))
                 if (Matches(k, IniDoc.Pretty(k))) rest.Children.Add(OptRow(k));
             if (rest.Children.Count > 0) Page.Children.Add(Card("All runner options", null, rest));
 
@@ -1424,9 +1439,9 @@ namespace Ember
                 var state = cur.Kind == "larp"
                     ? $"{(game != null ? $"Game v{game} · " : "")}{(custom ? "Custom" : "Official")} build {build} · Series {cur.Console.ToUpperInvariant()}"
                     : game != null ? $"Game v{game} · via Ember" : "via Ember";
-                discord.Set(details, state, started, "AMD Radeon", repoUrl != null ? $"View {fork}" : null, repoUrl);
+                discord.Set(details, state, started, Gpu.Nvidia ? "NVIDIA GeForce" : "AMD Radeon", repoUrl != null ? $"View {fork}" : null, repoUrl);
             }
-            else if (page == "Discover") discord.Set("Browsing AMD builds", pw != null ? $"{pw.Builds.Count(b => b.IsAmd)} builds on PortWatch" : "PortWatch live board", null);
+            else if (page == "Discover") discord.Set($"Browsing {Gpu.Label} builds", pw != null ? $"{pw.Builds.Count(b => b.ForGpu)} builds on PortWatch" : "PortWatch live board", null);
             else if (cur != null) discord.Set("In the launcher", fork != null ? $"{fork} {cur.Tag} selected" : $"{cur.Name} selected", null);
             else discord.Set("In the launcher", "Choosing a build", null);
         }
@@ -1489,6 +1504,8 @@ namespace Ember
             behave.Children.Add(Row("Keep Ember in the tray", "On: closing the window keeps Ember running in the system tray, with Play, Play without mods, Stop game and Quit on its icon. Off: closing the window quits Ember. Windows 11 hides new tray icons, so with this on Ember shows its own icon on the taskbar (only Ember's). If Windows ever hides it again: taskbar settings > Other system tray icons > Ember.", trayRow));
             Page.Children.Add(Card("Behaviour", null, behave));
 
+            GpuCard();
+
             // Discord
             var d = new StackPanel();
             var on = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = config.DiscordEnabled };
@@ -1512,6 +1529,48 @@ namespace Ember
             g.Children.Add(Row("Game folder", "Where game_scarlett_master.exe is. Used by every installed version.", gameRow));
             Page.Children.Add(Card("Game", null, g));
             SelfUpdateCard();
+        }
+
+        // ---------------- Graphics card (AMD / NVIDIA builds) ----------------
+
+        void ApplyGpuBranding()
+        {
+            BrandTag.Text = $"{Gpu.Label} LAUNCHER";
+            SplashTag.Text = $"{Gpu.Label} COMPATIBILITY LAUNCHER";
+            Gpu.ApplyTheme();
+            var (a, b) = Gpu.Accents;
+            SplashTag.Foreground = new SolidColorBrush(Gpu.Soft);
+            LiveDot.Fill = new SolidColorBrush(a);
+            LiveText.Foreground = new SolidColorBrush(Gpu.Nvidia ? Gpu.C("#A6E05A") : Gpu.C("#FF6B8E"));
+            GlowA.Fill = new SolidColorBrush(a);
+            GlowB.Fill = new SolidColorBrush(b);
+            fire?.Recolor();
+        }
+
+        void GpuCard()
+        {
+            var card = Gpu.DetectedCard();
+            var autoLabel = card != null ? $"Auto ({card})" : "Auto (no AMD or NVIDIA card found)";
+            var current = Gpu.Choice == "amd" ? "AMD" : Gpu.Choice == "nvidia" ? "NVIDIA" : autoLabel;
+            var box = new StackPanel();
+            box.Children.Add(Row("Builds for",
+                "Auto follows the graphics card in this PC, checked at every start. AMD or NVIDIA keeps that vendor's builds on Discover, and its downloads, whatever the card.",
+                Combo(new[] { autoLabel, "AMD", "NVIDIA" }, current, false, v => SetGpuMode(v == "AMD" ? "amd" : v == "NVIDIA" ? "nvidia" : "auto"), 320)));
+            var cards = Gpu.Cards();
+            box.Children.Add(Row("In this PC", cards.Count > 0 ? string.Join("\n", cards) : "No graphics card found in the driver list.",
+                Pill(Gpu.Label + " BUILDS", Gpu.Nvidia ? "#76B900" : "#FF2E63")));
+            Page.Children.Add(Card("Graphics card", "Builds you already installed stay and keep working when you switch.", box));
+        }
+
+        void SetGpuMode(string choice)
+        {
+            var before = Gpu.Mode;
+            config.GpuMode = choice; SaveConfig();
+            Gpu.Set(choice);
+            ApplyGpuBranding();
+            pwSort = "Score";
+            RenderSide(); RenderHero(); RenderPage();
+            ToastMsg(before == Gpu.Mode ? $"Builds for: {(choice == "auto" ? "Auto" : Gpu.Label)} (still {Gpu.Label} builds)" : $"Now showing {Gpu.Label} builds");
         }
 
         // ---------------- Saves ----------------
@@ -1930,10 +1989,10 @@ namespace Ember
         readonly Dictionary<string, Job> jobs = new Dictionary<string, Job>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, string> forkErrors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        List<(string repo, string name, PwBuild pw)> AmdForks()
+        List<(string repo, string name, PwBuild pw)> GpuForks()
         {
             var list = new List<(string repo, string name, PwBuild pw)>();
-            var builds = pw?.Builds.Where(b => b.IsAmd && IsRepo(b.Repo)).ToList() ?? new List<PwBuild>();
+            var builds = pw?.Builds.Where(b => b.ForGpu && IsRepo(b.Repo)).ToList() ?? new List<PwBuild>();
             foreach (var p in Pinned)
                 if (!builds.Any(b => string.Equals(b.Repo, p.repo, StringComparison.OrdinalIgnoreCase))) list.Add((p.repo, p.name, null));
             foreach (var b in builds) list.Add((b.Repo, ForkName(b.Repo), b));
@@ -1964,12 +2023,12 @@ namespace Ember
         void RenderDiscoverHero()
         {
             HeroTitle.Text = "Discover";
-            HeroSub.Text = "Every AMD build on PortWatch, live. Install any version or build it from source.";
+            HeroSub.Text = $"Every {Gpu.Label} build on PortWatch, live. Install any version or build it from source.";
             StatusText.Text = "LIVE";
             StatusDot.Fill = (Brush)FindResource("Accent");
             if (pw != null)
             {
-                AddChip("AMD builds", pw.Builds.Count(b => b.IsAmd).ToString());
+                AddChip($"{Gpu.Label} builds", pw.Builds.Count(b => b.ForGpu).ToString());
                 AddChip("Testers", pw.Testers.ToString("N0"));
                 AddChip("Reports", pw.Reports.ToString("N0"));
                 AddChip("Updated", Ago(pw.Updated));
@@ -1982,30 +2041,30 @@ namespace Ember
         {
             ContinueCard();
             var actions = new StackPanel { Orientation = Orientation.Horizontal };
-            actions.Children.Add(Combo(new[] { "Score", "AMD fps", "AMD reports", "Stability", "Installed" }, pwSort, false, v => { pwSort = v; RenderPage(); }, 150));
+            actions.Children.Add(Combo(new[] { "Score", $"{Gpu.Label} fps", $"{Gpu.Label} reports", "Stability", "Installed" }, pwSort, false, v => { pwSort = v; RenderPage(); }, 150));
             actions.Children.Add(Btn("Refresh", async () => await LoadPortWatch()));
             actions.Children.Add(Btn("Open PortWatch", () => OpenUrl(PortWatch.Site)));
             string sub;
             if (pw == null) sub = pwError != null ? "Could not reach portwatch-vi.xyz: " + pwError : "Loading the live board…";
-            else sub = $"AMD builds only  ·  updated {Ago(pw.Updated)}  ·  refreshes every minute" + (pw.Reference != null ? $"\nLab scores measured on {pw.Reference}. Versions install into Ember's own folder, side by side; saves, settings and caches are shared per fork; your custom builds are never touched." : "");
-            Page.Children.Add(Card("AMD builds  ·  live", sub, null, actions));
+            else sub = $"{Gpu.Label} builds only (Settings > Graphics card)  ·  updated {Ago(pw.Updated)}  ·  refreshes every minute" + (pw.Reference != null ? $"\nLab scores measured on {pw.Reference}. Versions install into Ember's own folder, side by side; saves, settings and caches are shared per fork; your custom builds are never touched." : "");
+            Page.Children.Add(Card($"{Gpu.Label} builds  ·  live", sub, null, actions));
             if (pw == null && pwError == null) for (int k = 0; k < 4; k++) Page.Children.Add(ShimmerCard());
 
-            IEnumerable<(string repo, string name, PwBuild pw)> list = AmdForks().Where(x => Matches(x.name, x.repo));
+            IEnumerable<(string repo, string name, PwBuild pw)> list = GpuForks().Where(x => Matches(x.name, x.repo));
             list = pwSort switch
             {
-                "AMD fps" => list.OrderByDescending(x => x.pw?.AmdFps ?? -1),
-                "AMD reports" => list.OrderByDescending(x => x.pw?.AmdReports ?? -1),
+                var s when s.EndsWith(" fps") => list.OrderByDescending(x => x.pw?.GpuFps ?? -1),
+                var s when s.EndsWith(" reports") => list.OrderByDescending(x => x.pw?.GpuReports ?? -1),
                 "Stability" => list.OrderBy(x => x.pw == null || x.pw.Crashes < 0 ? double.MaxValue : x.pw.Crashes),
                 "Installed" => list.OrderByDescending(x => Store.Installed(x.repo).Count > 0).ThenByDescending(x => x.pw?.Score ?? -1),
-                _ => list.OrderByDescending(x => x.pw?.Score ?? -1).ThenByDescending(x => x.pw?.AmdReports ?? 0),
+                _ => list.OrderByDescending(x => x.pw?.Score ?? -1).ThenByDescending(x => x.pw?.GpuReports ?? 0),
             };
             int rank = 0;
             foreach (var (repo, name, b) in list) Page.Children.Add(DiscoverCard(b != null ? ++rank : 0, repo, name, b));
             if (pw != null)
             {
-                var hidden = pw.Builds.Count(b => b.IsAmd && !IsRepo(b.Repo));
-                if (hidden > 0) Page.Children.Add(new TextBlock { Text = $"{hidden} AMD build(s) on PortWatch have no public GitHub repository, so they cannot be installed here.", FontSize = 12, Foreground = (Brush)FindResource("Faint"), Margin = new Thickness(4, 4, 0, 10) });
+                var hidden = pw.Builds.Count(b => b.ForGpu && !IsRepo(b.Repo));
+                if (hidden > 0) Page.Children.Add(new TextBlock { Text = $"{hidden} {Gpu.Label} build(s) on PortWatch have no public GitHub repository, so they cannot be installed here.", FontSize = 12, Foreground = (Brush)FindResource("Faint"), Margin = new Thickness(4, 4, 0, 10) });
             }
         }
 
@@ -2032,7 +2091,7 @@ namespace Ember
             {
                 var chips = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
                 if (b.Rt != null) chips.Children.Add(Pill("RT " + b.Rt.ToUpperInvariant(), b.Rt == "on" ? "#FF8A2B" : "#8E8EA3"));
-                chips.Children.Add(Pill($"AMD · {b.AmdReports} REPORTS", "#FF2E63"));
+                chips.Children.Add(Pill($"{Gpu.Label} · {b.GpuReports} REPORTS", Gpu.Nvidia ? "#76B900" : "#FF2E63"));
                 foreach (var o in b.Oses) chips.Children.Add(Pill(o.ToUpperInvariant(), "#C9C9D6"));
                 if (b.Reached != null) chips.Children.Add(Pill(b.Reached.ToUpperInvariant(), "#B84DFF", "Furthest stage reached in reports"));
                 mid.Children.Add(chips);
@@ -2041,7 +2100,7 @@ namespace Ember
                 bar.Margin = new Thickness(0, 12, 0, 0);
                 mid.Children.Add(bar);
                 var stats = new List<string>();
-                if (b.AmdFps >= 0) stats.Add($"{b.AmdFps:0.0} fps on AMD");
+                if (b.GpuFps >= 0) stats.Add($"{b.GpuFps:0.0} fps on {Gpu.Label}");
                 if (b.Fps >= 0) stats.Add($"{b.Fps:0.0} fps lab");
                 if (b.Crashes >= 0) stats.Add($"{b.Crashes:0.##} crashes/h");
                 if (b.Vram >= 0) stats.Add($"{b.Vram:0.#} GB VRAM");
@@ -2120,11 +2179,11 @@ namespace Ember
                 return box;
             }
             bool busy = jobs.ContainsKey(repo);
-            // Only AMD install options: a release shows when it has an AMD download for Windows; one that ships no
-            // program at all can be built from source, unless the fork publishes per-vendor packages (then a source
-            // build cannot be told to be the AMD one).
+            // Only this mode's install options: a release shows when it has a download for Windows and this mode's
+            // card; one that ships no program at all can be built from source, unless the fork publishes per-vendor
+            // packages (then a source build cannot be told to be the right vendor's).
             static bool Ships(Asset a) => ReleaseInfo.IsWindowsProgram(a.Name) || System.Text.RegularExpressions.Regex.IsMatch(a.Name ?? "", @"\.(7z|flatpak|appimage|tar\.gz)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            bool vendorSplit = rels.Any(r => r.AmdOnly);
+            bool vendorSplit = rels.Any(r => r.VendorSplit);
             var shown = rels.Where(r => r.Pick() != null || (!vendorSplit && !r.Assets.Any(Ships))).ToList();
             int hiddenCount = rels.Count - shown.Count;
             var latest = shown.FirstOrDefault(x => !x.Pre);
@@ -2175,7 +2234,7 @@ namespace Ember
                 box.Children.Add(new Border { BorderBrush = (Brush)FindResource("StrokeSoft"), BorderThickness = new Thickness(0, 1, 0, 0), Child = g });
             }
             if (hiddenCount > 0)
-                box.Children.Add(new TextBlock { Text = $"{hiddenCount} release(s) hidden: no AMD download for Windows (NVIDIA, Intel Arc or Linux only).", FontSize = 12, Foreground = (Brush)FindResource("Faint"), Margin = new Thickness(0, 10, 0, 0) });
+                box.Children.Add(new TextBlock { Text = $"{hiddenCount} release(s) hidden: no {Gpu.Label} download for Windows ({(Gpu.Nvidia ? "AMD" : "NVIDIA")}, Intel Arc or Linux only).", FontSize = 12, Foreground = (Brush)FindResource("Faint"), Margin = new Thickness(0, 10, 0, 0) });
             bool publishesPrograms = rels.Any(r => r.Assets.Any(Ships));
             if (!publishesPrograms)
             {
@@ -2188,7 +2247,7 @@ namespace Ember
                 box.Children.Add(foot);
             }
             else if (shown.Count == 0)
-                box.Children.Add(new TextBlock { Text = "No AMD download in this fork's recent releases.", FontSize = 12.5, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 10, 0, 0) });
+                box.Children.Add(new TextBlock { Text = $"No {Gpu.Label} download in this fork's recent releases.", FontSize = 12.5, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 10, 0, 0) });
             return box;
         }
 

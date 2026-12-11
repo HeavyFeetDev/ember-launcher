@@ -81,7 +81,7 @@ namespace Ember
             var assets = new System.Collections.Generic.Dictionary<string, object>
             {
                 ["large_image"] = image,
-                ["large_text"] = "Ember · AMD compatibility launcher",
+                ["large_text"] = $"Ember · {Gpu.Label} compatibility launcher",
             };
             if (smallText != null) { assets["small_text"] = smallText; }
             var activity = new System.Collections.Generic.Dictionary<string, object>

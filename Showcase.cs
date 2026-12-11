@@ -653,7 +653,7 @@ namespace Ember
                 if (!Busy) list.Add(($"Play {Name(pp)}", "Game", () => { LeaveDiscover(); Select(pp); Play_Click(null, null); }));
                 list.Add(($"Open {Name(pp)}", "Library", () => { LeaveDiscover(); Select(pp); }));
             }
-            list.Add(("Discover AMD builds", "Go to", () => ShowDiscover()));
+            list.Add(($"Discover {Gpu.Label} builds", "Go to", () => ShowDiscover()));
             list.Add(("Settings", "Go to", () => Settings_Click(null, null)));
             if (cur != null)
             {

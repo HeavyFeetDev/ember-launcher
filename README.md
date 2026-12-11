@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/ember-banner.png" alt="Ember — the AMD-first compatibility launcher" width="100%">
+  <img src="assets/ember-banner.png" alt="Ember — the compatibility launcher for AMD and NVIDIA" width="100%">
 </p>
 
-<h3 align="center">The AMD-first compatibility launcher.</h3>
+<h3 align="center">The compatibility launcher for AMD and NVIDIA.</h3>
 <p align="center">Discover, install and run community Xbox Series compatibility builds, tuned for Radeon.</p>
 
 <p align="center">
@@ -14,19 +14,20 @@
 
 ---
 
-Ember is a desktop launcher for the community compatibility layers that run Xbox Series titles on Windows (larp, larp-amd, LarpCity and the VIctory family of forks). It is built for **AMD Radeon** owners: it only lists builds people actually run on AMD, only installs AMD downloads, and keeps your own builds, saves and settings out of the way of updates.
+Ember is a desktop launcher for the community compatibility layers that run Xbox Series titles on Windows (larp, larp-amd, LarpCity and the VIctory family of forks). It started for **AMD Radeon** owners and now serves **NVIDIA GeForce** too: it detects your graphics card, lists only the builds people actually run on it, installs only that vendor's downloads, and keeps your own builds, saves and settings out of the way of updates.
 
 > Ember contains **no game files** and no compatibility layer of its own. It downloads the forks you choose from their own GitHub releases. You need your own copy of the game.
 
 ## Features
 
-**Discover — live, AMD only**
-- The live [PortWatch](https://portwatch-vi.xyz) board, filtered to builds with AMD reports: lab score, fps on AMD, crash rate, VRAM, RT, how many testers it works for. Refreshes every minute.
+**Discover — live, for your card**
+- The live [PortWatch](https://portwatch-vi.xyz) board, filtered to builds with reports from your card's vendor: lab score, fps on AMD or NVIDIA, crash rate, VRAM, RT, how many testers it works for. Refreshes every minute.
+- **Graphics card setting** (Settings): Auto follows the card in your PC, checked at every start; AMD or NVIDIA keeps that vendor's builds whatever the card. NVIDIA mode has its own green look and a blue-green-red fire.
 - Every card is also the installer: open a fork, pick any release, install.
 
 **Install anything, side by side**
 - Releases are downloaded from GitHub and checked against GitHub's SHA-256 before anything is installed.
-- When a fork publishes separate packages per GPU (AMD / NVIDIA / Intel Arc / Linux), Ember only offers the AMD one.
+- When a fork publishes separate packages per GPU (AMD / NVIDIA / Intel Arc / Linux), Ember only offers the one for your card.
 - Forks that publish no downloads can be built from source (git + cargo).
 - Every version gets its own folder. Saves, settings and the shader cache are shared per fork, so switching versions keeps your progress.
 
@@ -45,7 +46,7 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - **Real-time fire**: press on the header to light a flame, hold and drag to carry it; let go and it burns out. Simulated like fire in games (heat that rises and cools into flickering tongues, sparks), drawn as one small image.
 - A splash where the Ember mark ignites, a flare when you press Play, shimmer placeholders while things load, pages that slide in card by card.
 - **Command palette (Ctrl+K)**: play any build, open any tab, jump to any setting by name.
-- **Welcome flow** on first start: find your game folder (checked), install the best-rated AMD build on PortWatch in one click, pick backdrop, music and sounds.
+- **Welcome flow** on first start: find your game folder (checked), install the best-rated build for your card on PortWatch in one click, pick backdrop, music and sounds.
 - **Launch screen**: after Play, Ember shows the build igniting with live steps (shaders ready, starting, waiting for the game's window), then steps aside.
 - **Build cards with art** in the sidebar, a glowing ring on the build that's playing, and **right-click menus** on builds: play, play without mods, graphics, mods, open folder, desktop shortcut, uninstall.
 - A game-menu look: **Bebas Neue** headings with an ember bar on every section, **Montserrat** for everything else, and a Pricedown-style **EMBER** wordmark.
@@ -181,7 +182,7 @@ Ember is free and open source, built and tested on a Radeon PC in spare time. If
 
 ## Disclaimer
 
-Ember is an independent community project. It is not affiliated with, endorsed by or sponsored by AMD, Microsoft, any game publisher, PortWatch, or the authors of the forks it lists. AMD and Radeon are trademarks of Advanced Micro Devices, Inc. Forks are third-party software that run on your PC; review a project before you install or build it.
+Ember is an independent community project. It is not affiliated with, endorsed by or sponsored by AMD, NVIDIA, Microsoft, any game publisher, PortWatch, or the authors of the forks it lists. AMD and Radeon are trademarks of Advanced Micro Devices, Inc. NVIDIA and GeForce are trademarks of NVIDIA Corporation. Forks are third-party software that run on your PC; review a project before you install or build it.
 
 ## License
 

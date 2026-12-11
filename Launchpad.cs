@@ -311,7 +311,7 @@ namespace Ember
         int NewBuildCount()
         {
             if (pw == null) return 0;
-            var names = pw.Builds.Where(b => b.IsAmd && IsRepo(b.Repo)).Select(b => b.Repo.ToLowerInvariant()).Distinct().ToList();
+            var names = pw.Builds.Where(b => b.ForGpu && IsRepo(b.Repo)).Select(b => b.Repo.ToLowerInvariant()).Distinct().ToList();
             if (config.SeenBuilds.Count == 0 && names.Count > 0) { config.SeenBuilds.AddRange(names); SaveConfig(); return 0; }
             return names.Count(n => !config.SeenBuilds.Contains(n));
         }
@@ -322,7 +322,7 @@ namespace Ember
         {
             if (pw == null) return;
             bool changed = false;
-            foreach (var r in pw.Builds.Where(b => b.IsAmd && IsRepo(b.Repo)).Select(b => b.Repo.ToLowerInvariant()).Distinct())
+            foreach (var r in pw.Builds.Where(b => b.ForGpu && IsRepo(b.Repo)).Select(b => b.Repo.ToLowerInvariant()).Distinct())
                 if (!config.SeenBuilds.Contains(r)) { config.SeenBuilds.Add(r); changed = true; }
             if (changed) SaveConfig();
         }

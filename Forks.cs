@@ -40,14 +40,15 @@ namespace Ember
         public List<Asset> Assets = new List<Asset>();
         /// A checksum list published beside the downloads (SHA256SUMS.txt), for hosts that don't give digests.
         public string SumsUrl;
-        /// Set when the fork publishes separate downloads per graphics vendor: then only one named for AMD counts.
-        public bool AmdOnly;
+        /// Set when the fork publishes separate downloads per graphics vendor (LarpCity's AMD, NVIDIA and Arc zips):
+        /// then in AMD mode only one named for AMD counts, and in NVIDIA mode none named for AMD or Intel does.
+        public bool VendorSplit;
 
-        public static bool IsAmdName(string n) => Regex.IsMatch(n ?? "", "amd|rdna|radeon", RegexOptions.IgnoreCase);
+        public static bool IsAmdName(string n) => Gpu.IsAmdName(n);
         public static bool IsWindowsProgram(string n) =>
             Regex.IsMatch(n ?? "", @"\.(zip|exe)$", RegexOptions.IgnoreCase) && !Regex.IsMatch(n, @"linux|flatpak|appimage|macos|darwin|\.pdb|symbols|debug", RegexOptions.IgnoreCase);
 
-        /// The download that runs on Windows with an AMD card, or null (then it can only be built from source).
+        /// The download that runs on Windows with this mode's card (`Gpu`), or null (then it can only be built from source).
         public Asset Pick()
         {
             // Releases of a fork's own launcher (victory-bogdy tags them launcher-v1.3.0) are not game builds.
@@ -61,16 +62,17 @@ namespace Ember
             return ok.OrderByDescending(x => x.score).ThenByDescending(x => x.a.Size).Select(x => x.a).FirstOrDefault();
         }
 
-        public static bool IsOtherVendorName(string n) => Regex.IsMatch(n ?? "", @"nvidia|intel|-arc\b|_arc\b", RegexOptions.IgnoreCase);
+        public static bool IsOtherVendorName(string n) => Gpu.IsNvidiaName(n) || Gpu.IsIntelName(n);
 
         int Score(string name)
         {
             var n = name.ToLowerInvariant();
             if (!(n.EndsWith(".zip") || n.EndsWith(".exe"))) return 0;
-            if (Regex.IsMatch(n, @"linux|flatpak|appimage|macos|darwin|\.pdb|nvidia|-arc|intel|update\.zip|symbols|debug")) return 0;
-            if (AmdOnly && !IsAmdName(n)) return 0;
+            if (Regex.IsMatch(n, @"linux|flatpak|appimage|macos|darwin|\.pdb|update\.zip|symbols|debug")) return 0;
+            if (Gpu.IsOther(n)) return 0;
+            if (VendorSplit && Gpu.Amd && !Gpu.IsAmdName(n)) return 0;
             int s = 10;
-            if (n.Contains("amd") || n.Contains("rdna") || n.Contains("radeon")) s += 20;
+            if (Gpu.IsMine(n)) s += 20;
             if (n.Contains("windows") || n.Contains("win64") || n.Contains("x64")) s += 5;
             if (n.Contains("full")) s += 5;
             if (n.EndsWith(".zip")) s += 3;
@@ -155,11 +157,11 @@ namespace Ember
                 list.Add(info);
             }
             list = list.OrderByDescending(x => x.Published).ToList();
-            // Per-vendor packages (e.g. LarpCity's AMD, NVIDIA and Arc zips): only the AMD-named download is offered.
+            // Per-vendor packages (e.g. LarpCity's AMD, NVIDIA and Arc zips): only this mode's download is offered.
             // A generic package beside an AMD exe is not a vendor split (victory-bogdy ships its full zip that way).
             var programs = list.SelectMany(r => r.Assets).Where(a => ReleaseInfo.IsWindowsProgram(a.Name)).ToList();
             bool split = programs.Any(a => ReleaseInfo.IsAmdName(a.Name)) && programs.Any(a => ReleaseInfo.IsOtherVendorName(a.Name));
-            foreach (var r in list) r.AmdOnly = split;
+            foreach (var r in list) r.VendorSplit = split;
             // Hosts without digests: read the newest releases' SHA256SUMS.txt (small) so their downloads are checked too.
             if (gitea) await Task.WhenAll(list.Where(r => r.SumsUrl != null).Take(8).Select(FillSums));
             lock (cache) cache[repo] = (DateTime.Now, list);
@@ -269,7 +271,7 @@ namespace Ember
         /// (one folder up), the options.ini of the fork's newest other version, and the game folder.
         public static async Task<InstallRecord> InstallRelease(string repo, ReleaseInfo rel, string gameDir, IProgress<(string text, double frac)> progress, CancellationToken ct)
         {
-            var asset = rel.Pick() ?? throw new InvalidOperationException($"{rel.Tag} has no AMD download for Windows.");
+            var asset = rel.Pick() ?? throw new InvalidOperationException($"{rel.Tag} has no {Gpu.Label} download for Windows.");
             var dir = Store.VersionDir(repo, rel.Tag);
             if (Store.IsInstalled(repo, rel.Tag)) throw new InvalidOperationException($"{rel.Tag} is already installed.");
             var work = Path.Combine(Path.GetTempPath(), "scarlet-install", Guid.NewGuid().ToString("N"));
@@ -539,10 +541,24 @@ namespace Ember
     public class PwBuild
     {
         public string Name, Repo, Status, Rt, Reached;
-        public double Score = -1, Fps = -1, Crashes = -1, Works = -1, Vram = -1, Ram = -1, FpsLo = -1, FpsHi = -1, AmdFps = -1;
-        public int Testers, Reports, AmdReports;
+        public double Score = -1, Fps = -1, Crashes = -1, Works = -1, Vram = -1, Ram = -1, FpsLo = -1, FpsHi = -1, AmdFps = -1, NvFps = -1;
+        public int Testers, Reports, AmdReports, NvReports;
         public List<string> Vendors = new List<string>(), Oses = new List<string>();
-        public bool IsAmd => AmdReports > 0 || Regex.IsMatch(Name ?? "", "amd|rdna|radeon", RegexOptions.IgnoreCase);
+        /// Reports and fps from cards of this mode's vendor (`Gpu`).
+        public int GpuReports => Gpu.Nvidia ? NvReports : AmdReports;
+        public double GpuFps => Gpu.Nvidia ? NvFps : AmdFps;
+        /// Whether Discover lists it in this mode. AMD: named for AMD, or run on AMD cards and not named for
+        /// NVIDIA. NVIDIA: not named for AMD, and run on NVIDIA cards (or on no AMD card yet).
+        public bool ForGpu
+        {
+            get
+            {
+                var n = (Name ?? "") + " " + (Repo ?? "");
+                return Gpu.Nvidia
+                    ? !Gpu.IsAmdName(n) && (NvReports > 0 || AmdReports == 0)
+                    : Gpu.IsAmdName(n) || (AmdReports > 0 && !Gpu.IsNvidiaName(n));
+            }
+        }
     }
 
     public class PwData
@@ -587,6 +603,7 @@ namespace Ember
                     {
                         pb.Vendors = bv.EnumerateObject().Where(x => x.Value.ValueKind == JsonValueKind.Object && Int(x.Value, "reports") > 0).Select(x => x.Name).ToList();
                         if (bv.TryGetProperty("AMD", out var amd) && amd.ValueKind == JsonValueKind.Object) { pb.AmdReports = Int(amd, "reports"); pb.AmdFps = Num(amd, "fps"); }
+                        if (bv.TryGetProperty("NVIDIA", out var nv) && nv.ValueKind == JsonValueKind.Object) { pb.NvReports = Int(nv, "reports"); pb.NvFps = Num(nv, "fps"); }
                     }
                     if (b.TryGetProperty("byOs", out var bo) && bo.ValueKind == JsonValueKind.Object)
                         pb.Oses = bo.EnumerateObject().Where(x => x.Value.ValueKind == JsonValueKind.Object && Int(x.Value, "reports") > 0).Select(x => x.Name).ToList();

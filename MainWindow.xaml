@@ -58,7 +58,7 @@
           </Border>
           <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
             <ContentControl x:Name="BrandWord" Height="24" Margin="0,0,0,1" Focusable="False" IsTabStop="False"/>
-            <TextBlock Text="AMD LAUNCHER" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Faint}" Margin="1,1,0,0"/>
+            <TextBlock x:Name="BrandTag" Text="AMD LAUNCHER" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Faint}" Margin="1,1,0,0"/>
           </StackPanel>
         </StackPanel>
 
@@ -71,7 +71,7 @@
                   <ColumnDefinition Width="Auto"/>
                   <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <Border Width="32" Height="32" CornerRadius="9" Background="{StaticResource AccentGrad}">
+                <Border Width="32" Height="32" CornerRadius="9" Background="{DynamicResource AccentGrad}">
                   <Path Data="M5,0 A5,5 0 1 1 4.99,0 M8.5,8.5 L12,12" Stroke="White" StrokeThickness="1.8" HorizontalAlignment="Center" VerticalAlignment="Center"
                         StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                 </Border>
@@ -79,13 +79,13 @@
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Text="Discover" FontSize="13.5" FontWeight="SemiBold"/>
                     <Ellipse x:Name="LiveDot" Width="6" Height="6" Fill="#FF2E63" VerticalAlignment="Center" Margin="8,1,0,0"/>
-                    <TextBlock Text="LIVE" FontSize="9.5" FontWeight="Bold" Foreground="#FF6B8E" VerticalAlignment="Center" Margin="5,1,0,0"/>
+                    <TextBlock x:Name="LiveText" Text="LIVE" FontSize="9.5" FontWeight="Bold" Foreground="#FF6B8E" VerticalAlignment="Center" Margin="5,1,0,0"/>
                   </StackPanel>
                   <TextBlock x:Name="DiscoverSub" Text="AMD builds · PortWatch" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
                 </StackPanel>
               </Grid>
             </Border>
-            <Border x:Name="DiscoverBar" Width="3" CornerRadius="2" HorizontalAlignment="Left" Margin="0,13,0,13" Background="{StaticResource AccentGrad}" Visibility="Collapsed"/>
+            <Border x:Name="DiscoverBar" Width="3" CornerRadius="2" HorizontalAlignment="Left" Margin="0,13,0,13" Background="{DynamicResource AccentGrad}" Visibility="Collapsed"/>
           </Grid>
           <Grid Margin="6,0,0,4">
             <TextBlock Text="LIBRARY" Style="{StaticResource Caption}"/>
@@ -113,13 +113,13 @@
                   <TextBlock x:Name="UpdateText" Text="Ember" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                   <TextBlock x:Name="UpdateSub" Text="Checking for updates…" FontSize="11" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
-                <Border x:Name="UpdateAction" Grid.Column="2" CornerRadius="7" Padding="9,4" Background="{StaticResource AccentGrad}" Visibility="Collapsed" VerticalAlignment="Center">
+                <Border x:Name="UpdateAction" Grid.Column="2" CornerRadius="7" Padding="9,4" Background="{DynamicResource AccentGrad}" Visibility="Collapsed" VerticalAlignment="Center">
                   <TextBlock x:Name="UpdateActionText" Text="Restart" FontSize="11" FontWeight="Bold" Foreground="White"/>
                 </Border>
               </Grid>
               <Grid x:Name="UpdateBar" Height="3" Margin="0,8,0,0" Visibility="Collapsed">
                 <Border CornerRadius="1.5" Background="#1E1E29"/>
-                <Border CornerRadius="1.5" Background="{StaticResource AccentGrad}">
+                <Border CornerRadius="1.5" Background="{DynamicResource AccentGrad}">
                   <Border.RenderTransform><ScaleTransform x:Name="UpdateBarScale" ScaleX="0"/></Border.RenderTransform>
                 </Border>
               </Grid>
@@ -140,7 +140,7 @@
                 <Path Data="M8,0 L8,11 M3.5,6.5 L8,11 L12.5,6.5 M1,15 L15,15" Stroke="#8E8EA3" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="16" Height="16" Stretch="Uniform"/>
               </Button>
               <Border x:Name="DownloadsBadge" Visibility="Collapsed" IsHitTestVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-5,-5,0"
-                      MinWidth="17" Height="17" CornerRadius="8.5" Background="{StaticResource AccentGrad}" Padding="4,0">
+                      MinWidth="17" Height="17" CornerRadius="8.5" Background="{DynamicResource AccentGrad}" Padding="4,0">
                 <TextBlock x:Name="DownloadsBadgeText" Text="1" FontSize="10.5" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
             </Grid>
@@ -274,10 +274,10 @@
                 <Button.Template>
                   <ControlTemplate TargetType="Button">
                     <Grid>
-                      <Border x:Name="Glow" CornerRadius="34" Background="{StaticResource AccentGrad}" Opacity="0.65" Margin="10,14,10,-2">
+                      <Border x:Name="Glow" CornerRadius="34" Background="{DynamicResource AccentGrad}" Opacity="0.65" Margin="10,14,10,-2">
                         <Border.Effect><BlurEffect Radius="28"/></Border.Effect>
                       </Border>
-                      <Border x:Name="Bd" CornerRadius="34" Background="{StaticResource AccentGrad}">
+                      <Border x:Name="Bd" CornerRadius="34" Background="{DynamicResource AccentGrad}">
                         <Grid>
                           <Border CornerRadius="34" Margin="1" Opacity="0.35">
                             <Border.Background>

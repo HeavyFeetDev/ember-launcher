@@ -29,7 +29,9 @@ namespace Ember
         readonly TranslateTransform glowMove = new TranslateTransform();
         readonly Random rng = new Random();
         readonly List<Spark> sparks = new List<Spark>();
-        static readonly uint[] Ramp = MakeRamp();
+        static readonly uint[] AmdRamp = MakeRamp(false), NvRamp = MakeRamp(true);
+        /// The colour ramp of the graphics card mode: orange-red fire on AMD, a blue-green-red one on NVIDIA.
+        static uint[] Ramp => Gpu.Nvidia ? NvRamp : AmdRamp;
 
         WriteableBitmap bitmap;
         int w, h;
@@ -51,12 +53,17 @@ namespace Ember
             glow = new Ellipse
             {
                 Width = 260, Height = 260, Opacity = 0, IsHitTestVisible = false, RenderTransform = glowMove,
-                Fill = Radial(("#FF7A2E", 0.30, 0), ("#FF2E63", 0.10, 0.5), ("#FF2E63", 0, 1)),
             };
+            Recolor();
             layer.Children.Add(glow);
             layer.Children.Add(image);
             layer.SizeChanged += (s, e) => { if (running) Resize(); };
         }
+
+        /// Takes the glow colour of the graphics card mode (the flame and sparks follow it as they are drawn).
+        public void Recolor() => glow.Fill = Gpu.Nvidia
+            ? Radial(("#2EE6C8", 0.30, 0), ("#76B900", 0.12, 0.5), ("#E0245E", 0, 1))
+            : Radial(("#FF7A2E", 0.30, 0), ("#FF2E63", 0.10, 0.5), ("#FF2E63", 0, 1));
 
         public bool Enabled
         {
@@ -297,8 +304,16 @@ namespace Ember
 
         static uint SparkColor(double life)
         {
-            // White-yellow when fresh, cooling to orange and fading out.
             byte a = (byte)(255 * Math.Min(1, life * 1.6));
+            if (Gpu.Nvidia)
+            {
+                // Cyan-white when fresh, cooling through green to red and fading out.
+                double nr = life > 0.5 ? 0.55 - 0.5 * (life - 0.5) : 0.95 - 0.8 * life;
+                double ng = life > 0.5 ? 0.85 + 0.15 * (life - 0.5) * 2 : 0.25 + 1.2 * life;
+                double nb = 0.15 + 0.85 * life * life;
+                return Pack(nr, ng, nb, a / 255.0);
+            }
+            // White-yellow when fresh, cooling to orange and fading out.
             double r = 1, g = 0.55 + 0.4 * life, b = 0.15 + 0.55 * life * life;
             return Pack(r, g, b, a / 255.0);
         }
@@ -321,9 +336,20 @@ namespace Ember
 
         /// Heat to colour, the way flame looks: faint dark smoke at the cool edges, deep red, orange, yellow, and a
         /// near-white core; opacity rises with heat so the cool parts melt into the header.
-        static uint[] MakeRamp()
+        static uint[] MakeRamp(bool nvidia)
         {
-            var stops = new (double t, double r, double g, double b, double a)[]
+            var stops = nvidia ? new (double t, double r, double g, double b, double a)[]
+            {
+                // NVIDIA mode: crimson tips, NVIDIA green through the body, teal and blue toward a blue-white core.
+                (0.00, 0.35, 0.04, 0.08, 0.00),
+                (0.06, 0.55, 0.06, 0.12, 0.22),   // faint crimson haze at the tips
+                (0.16, 0.88, 0.10, 0.20, 0.58),   // crimson
+                (0.30, 0.46, 0.74, 0.04, 0.82),   // NVIDIA green
+                (0.48, 0.10, 0.86, 0.52, 0.93),   // green-teal
+                (0.68, 0.16, 0.74, 1.00, 0.98),   // cyan-blue
+                (0.86, 0.62, 0.90, 1.00, 1.00),   // pale blue
+                (1.00, 0.92, 0.98, 1.00, 1.00),   // blue-white core
+            } : new (double t, double r, double g, double b, double a)[]
             {
                 (0.00, 0.30, 0.05, 0.05, 0.00),
                 (0.06, 0.45, 0.07, 0.06, 0.22),   // faint ember haze at the tips

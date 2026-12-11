@@ -203,7 +203,7 @@ namespace Ember
             body.Children.Add(new TextBlock { Text = existing != null ? "Update Ember" : "Install Ember", FontSize = 26, FontFamily = (FontFamily)FindResource("TitleFont") });
             body.Children.Add(Muted(existing != null
                 ? "Ember is already installed. Installing again updates it in place; your builds, saves and settings stay."
-                : "The AMD-first compatibility launcher. Choose where it goes; builds you install later are kept in a forks folder there.", 13));
+                : "The compatibility launcher for AMD and NVIDIA. Choose where it goes; builds you install later are kept in a forks folder there.", 13));
             body.Children.Add(new TextBlock { Text = "Install to", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 20, 0, 6) });
             var row = new Grid();
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -345,7 +345,7 @@ namespace Ember
             lnk.TargetPath = target;
             lnk.WorkingDirectory = System.IO.Path.GetDirectoryName(target);
             lnk.IconLocation = target + ",0";
-            lnk.Description = "Ember: the AMD-first compatibility launcher";
+            lnk.Description = "Ember: the compatibility launcher for AMD and NVIDIA";
             lnk.Save();
             Marshal.FinalReleaseComObject(lnk); Marshal.FinalReleaseComObject(shell);
         }

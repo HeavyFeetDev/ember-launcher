@@ -353,7 +353,11 @@ namespace Ember
                     var flame = SetupWindow.Flame(96); flame.HorizontalAlignment = HorizontalAlignment.Center; flame.Margin = new Thickness(0, 0, 0, 22);
                     card.Children.Add(flame);
                     card.Children.Add(H("Welcome to Ember"));
-                    card.Children.Add(P("The AMD-first launcher for the community's GTA VI PC builds. Three quick steps and you're playing."));
+                    card.Children.Add(P("The launcher for the community's GTA VI PC builds. Three quick steps and you're playing."));
+                    var gpuCard = Gpu.DetectedCard();
+                    card.Children.Add(P(gpuCard != null
+                        ? $"Ember found your {gpuCard}, so it shows {Gpu.Label} builds. You can switch in Settings > Graphics card."
+                        : $"Ember shows {Gpu.Label} builds. You can switch to the other vendor's in Settings > Graphics card."));
                     nav.Children.Add(Next("Get started", () => Go(1)));
                     nav.Children.Add(Next("Skip", FinishWelcome, accent: false));
                     break;
@@ -384,23 +388,23 @@ namespace Ember
                     break;
                 case 2:
                     card.Children.Add(H("Pick a build"));
-                    var top = AmdForks().Where(x => x.pw != null).OrderByDescending(x => x.pw.Score).FirstOrDefault();
+                    var top = GpuForks().Where(x => x.pw != null).OrderByDescending(x => x.pw.Score).FirstOrDefault();
                     if (config.Profiles.Any(p => p.Kind != "custom"))
                         card.Children.Add(P("You already have builds installed. You can add more any time on Discover."));
                     else if (top.repo != null)
                     {
-                        card.Children.Add(P($"The best-rated AMD build on PortWatch right now is {top.name}: {top.pw.Score:0.#}% lab score, {(top.pw.AmdFps > 0 ? $"about {top.pw.AmdFps:0} fps on AMD, " : "")}works for {top.pw.Works * 100:0}% of testers."));
+                        card.Children.Add(P($"The best-rated {Gpu.Label} build on PortWatch right now is {top.name}: {top.pw.Score:0.#}% lab score, {(top.pw.GpuFps > 0 ? $"about {top.pw.GpuFps:0} fps on {Gpu.Label}, " : "")}works for {top.pw.Works * 100:0}% of testers."));
                         var repo = top.repo;
                         nav.Children.Add(Next($"Install {top.name}", async () =>
                         {
                             var rels = await GitHub.Releases(repo);
                             var rel = rels.FirstOrDefault(r => !r.Pre && r.Pick() != null);
-                            if (rel == null) { ToastMsg("No download for AMD right now; see Discover", false); Go(3); return; }
+                            if (rel == null) { ToastMsg($"No download for {Gpu.Label} right now; see Discover", false); Go(3); return; }
                             Go(3);
                             _ = InstallFork(repo, rel);
                         }));
                     }
-                    else card.Children.Add(P("PortWatch's list is still loading; Discover shows every AMD build."));
+                    else card.Children.Add(P($"PortWatch's list is still loading; Discover shows every {Gpu.Label} build."));
                     nav.Children.Insert(0, Next("Back", () => Go(1), accent: false));
                     nav.Children.Add(Next(config.Profiles.Any(p => p.Kind != "custom") ? "Continue" : "Skip for now", () => Go(3), accent: config.Profiles.Any(p => p.Kind != "custom")));
                     break;
