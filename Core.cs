@@ -56,7 +56,8 @@ namespace Ember
         public bool Sounds { get; set; } = false;
         public string Motion { get; set; } = "auto";                         // auto | full | reduced
         public string LastPlayedId { get; set; }
-        public bool Gamepad { get; set; } = true;                            // Xbox controller navigation
+        public bool Gamepad { get; set; } = true;
+        public bool Welcomed { get; set; }                                   // the first-start welcome was shown                            // Xbox controller navigation
         public bool Music { get; set; } = false;                             // launcher music (built-in loop)
         public int MusicVolume { get; set; } = 40;                           // percent                             // the build Play was last pressed for
 

@@ -158,6 +158,17 @@ namespace Ember
             InitLaunchpad();
             InitGamepad();
             InitModDrop();
+            InitButtonPress();
+            InitToasts();
+            if (snapshot) Dispatcher.BeginInvoke(new Action(() => PolishDemos(a)), DispatcherPriority.Loaded);
+            if (a.Contains("--launch-demo")) { running = cur; ShowLaunchScreen(); }
+            SourceInitialized += (s, e) => InitNativeChrome();
+            if (!snapshot || a.Contains("--welcome"))
+            {
+                { var wi = Array.IndexOf(a, "--welcome-step"); if (wi > 0 && wi + 1 < a.Length) int.TryParse(a[wi + 1], out welcomeStep); }
+                if (a.Contains("--welcome") || (!config.Welcomed && config.Profiles.Count == 0 && string.IsNullOrEmpty(config.GameDir))) ShowWelcome();
+                else if (!config.Welcomed) { config.Welcomed = true; SaveConfig(); }
+            }
             if (!snapshot && a.Contains("--play")) _ = Dispatcher.BeginInvoke(new Action(() => HandleArgs(a, false)), DispatcherPriority.ApplicationIdle);
 
             // Ember.exe --install owner/repo [tag]: install headlessly (newest release without a tag) and quit.
@@ -426,6 +437,7 @@ namespace Ember
 
         void ToastMsg(string text, bool ok = true)
         {
+            if (toastStack != null) { ShowToast(text, ok); return; }
             ToastText.Text = text;
             ToastDot.Fill = ok ? (Brush)FindResource("Good") : (Brush)FindResource("Accent");
             var a = new DoubleAnimationUsingKeyFrames();
@@ -505,9 +517,7 @@ namespace Ember
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var badge = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x1E, 0x29)) };
-            badge.Child = new TextBlock { Text = p.Kind == "custom" ? "▶" : "◆", FontSize = 13, Foreground = new SolidColorBrush(accent), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            g.Children.Add(badge);
+            g.Children.Add(ArtBadge(p, accent, p == running && Busy));
             var text = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(new TextBlock { Text = p.Name, FontSize = 13.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             var sub = p.Kind == "larp" ? $"{IOPath.GetFileName(p.Exe)} · Series {p.Console.ToUpperInvariant()}" : p.Kind == "exe" ? IOPath.GetFileName(p.Exe) : "Program";
@@ -531,6 +541,7 @@ namespace Ember
                 LeaveDiscover();
                 Select(p);
             };
+            if (!snapshot) AttachBuildMenu(bd, p);
             return wrap;
         }
 
@@ -587,6 +598,7 @@ namespace Ember
         void RenderHero()
         {
             Chips.Children.Clear();
+            Dispatcher.BeginInvoke(new Action(CascadeChips), DispatcherPriority.Loaded);
             ApplyPalette();
             UpdateHeroArt();
             PlayArea.Visibility = page == "Discover" || page == "Settings" ? Visibility.Collapsed : Visibility.Visible;
@@ -689,7 +701,7 @@ namespace Ember
             Dispatcher.BeginInvoke(new Action(() => MoveGlider(false)), DispatcherPriority.Loaded);
             if (page == "Discover") { RenderDiscover(); return; }
             if (page == "Settings") { RenderSettings(); return; }
-            if (cur == null) { Page.Children.Add(Empty("Nothing selected", "Pick a version in the library, or open Forks to download one.")); return; }
+            if (cur == null) { Page.Children.Add(EmptyArt("Nothing here yet", "Pick a build in the library, or find one on Discover: every AMD build PortWatch tracks, ready to install.", "Open Discover", () => Discover_Click(null, null))); return; }
             switch (page)
             {
                 case "Builds": RenderBuilds(); WhatsNewCards(); break;
@@ -732,6 +744,7 @@ namespace Ember
         /// Cards warm up under the cursor: the border eases from ash to ember.
         void HoverGlow(Border card)
         {
+            HoverLift(card);
             // A glass edge: catches light along the top, fades towards the bottom; warms to ember on hover.
             var restTop = Color.FromArgb(0x3A, 0xFF, 0xFF, 0xFF);
             var restBottom = ((SolidColorBrush)FindResource("StrokeSoft")).Color;
@@ -744,7 +757,7 @@ namespace Ember
             card.MouseLeave += (s, e) => { brush.GradientStops[0].BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(restTop, TimeSpan.FromMilliseconds(320))); brush.GradientStops[1].BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(restBottom, TimeSpan.FromMilliseconds(320))); };
         }
 
-        UIElement Empty(string title, string text) => Card(title, text, null);
+        UIElement Empty(string title, string text) => EmptyArt(title, text);
 
         Border Banner(string text, string hex = "#FF8A2B", UIElement action = null)
         {
@@ -2218,7 +2231,9 @@ namespace Ember
             SaveConfig();
             var p = config.Profiles.FirstOrDefault(x => string.Equals(x.RunnerDir, rec.Dir, StringComparison.OrdinalIgnoreCase));
             if (cur == null && p != null) Select(p);
-            ToastMsg(msg + (rec.Kind == "larp" ? ". The first start translates shaders (20 to 30 minutes)." : "."));
+            var done = msg + (rec.Kind == "larp" ? ". The first start translates shaders (20 to 30 minutes)." : ".");
+            if (p != null) ToastAct(done, "Play now", () => { if (Busy) return; LeaveDiscover(); Select(p); StartPlay(false); });
+            else ToastMsg(done);
         }
 
         /// For each fork with auto-update on: install its newest full release if it is newer than every installed one.
@@ -2354,7 +2369,9 @@ namespace Ember
                 foreach (var n in notes) ToastMsg(n, false);
                 if (notes.Count == 0) ToastMsg($"Started {Label(cur)}");
                 SessionStarted();
-                GameStateChanged();
+                launchHidePending = config.WhilePlaying != "keep";
+                ShowLaunchScreen();
+                if (!LaunchScreenUp || !launchHidePending) { launchHidePending = false; GameStateChanged(); }
                 UpdatePlayState();
                 IgnitePlay();
             }

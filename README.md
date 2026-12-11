@@ -45,6 +45,12 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - **Real-time fire**: press on the header to light a flame, hold and drag to carry it; let go and it burns out. Simulated like fire in games (heat that rises and cools into flickering tongues, sparks), drawn as one small image.
 - A splash where the Ember mark ignites, a flare when you press Play, shimmer placeholders while things load, pages that slide in card by card.
 - **Command palette (Ctrl+K)**: play any build, open any tab, jump to any setting by name.
+- **Welcome flow** on first start: find your game folder (checked), install the best-rated AMD build on PortWatch in one click, pick backdrop, music and sounds.
+- **Launch screen**: after Play, Ember shows the build igniting with live steps (shaders ready, starting, waiting for the game's window), then steps aside.
+- **Build cards with art** in the sidebar, a glowing ring on the build that's playing, and **right-click menus** on builds: play, play without mods, graphics, mods, open folder, desktop shortcut, uninstall.
+- Micro-interactions: cards lift under the cursor, buttons give when pressed, header chips fade in one by one, Stats numbers count up. Empty pages get a line-art flame and the next thing to do.
+- **Stacked notifications** with icons and actions ("installed · Play now"), which wait while you read them.
+- Windows 11 **Snap Layouts** on the maximize button, and **taskbar progress** while something downloads.
 
 **Play from anywhere**
 - Right-click Ember on the taskbar for **Play <build>** for every installed build, the last one played first; or make a **desktop shortcut** per build (Profile tab). Both start the game through Ember. A second start of Ember brings the open one forward.

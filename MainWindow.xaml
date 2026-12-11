@@ -169,7 +169,7 @@
         <Button Style="{StaticResource ChromeButton}" Click="Min_Click">
           <Path Data="M0,0 L10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1"/>
         </Button>
-        <Button Style="{StaticResource ChromeButton}" Click="Max_Click">
+        <Button x:Name="MaxBtn" Style="{StaticResource ChromeButton}" Click="Max_Click">
           <Border Width="10" Height="10" BorderThickness="1" BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" CornerRadius="2"/>
         </Button>
         <Button x:Name="CloseBtn" Style="{StaticResource ChromeButton}" Click="Close_Click">

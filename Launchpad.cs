@@ -419,7 +419,13 @@ namespace Ember
             var actions = new StackPanel { Orientation = Orientation.Horizontal };
             actions.Children.Add(Btn("Open folder", () => { Directory.CreateDirectory(ShotDir(cur)); OpenFolder(ShotDir(cur)); }));
             Page.Children.Add(Card($"Screenshots  ·  {shots.Count}", keyText + " Xbox Game Bar captures of the game show here too.", null, actions));
-            if (shots.Count == 0) return;
+            if (shots.Count == 0)
+            {
+                Page.Children.Add(config.ScreenshotKey == "off"
+                    ? EmptyArt("No screenshots yet", "Turn on a screenshot key and capture the game while you play. Xbox Game Bar captures show here too.", "Choose a key", () => Settings_Click(null, null))
+                    : EmptyArt("No screenshots yet", $"Press {config.ScreenshotKey} while playing and your shots land here, ready to open, copy or share.", "Play now", () => { if (!Busy) StartPlay(false); }));
+                return;
+            }
             var grid = new UniformGrid { Columns = 3 };
             foreach (var f in shots.Take(48))
             {
@@ -621,6 +627,7 @@ namespace Ember
             int n = ActiveDownloads().Count;
             DownloadsBadge.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
             DownloadsBadgeText.Text = n.ToString();
+            UpdateTaskbarProgress();
             DrawDownloads();
         }
 

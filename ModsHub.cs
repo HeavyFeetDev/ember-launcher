@@ -219,7 +219,7 @@ namespace Ember
                     var (crel, casset) = Catalog.Match(rels, cb);
                     if (casset == null) { ToastMsg($"{m.Name} has no download for this build yet", false); return; }
                     var n0 = await Catalog.Install(cat, cb, crel, casset, prof.RunnerDir);
-                    ToastMsg($"{m.Name} {crel.Tag} installed ({n0} files)"); PlaySound("chime");
+                    ToastAct($"{m.Name} {crel.Tag} installed ({n0} files)", "Play now", () => { if (!Busy && cur == prof) StartPlay(false); }); PlaySound("chime");
                     return;
                 }
                 var rel = rels.FirstOrDefault(r => !r.Pre && r.Assets.Count > 0);
@@ -243,7 +243,7 @@ namespace Ember
                 try
                 {
                     var n = await Catalog.Install(mod, build, rel, asset, prof.RunnerDir);
-                    ToastMsg($"{m.Name} {rel.Tag} installed ({n} files)"); PlaySound("chime");
+                    ToastAct($"{m.Name} {rel.Tag} installed ({n} files)", "Play now", () => { if (!Busy && cur == prof) StartPlay(false); }); PlaySound("chime");
                 }
                 catch (InvalidOperationException ex) when (ex.Message.Contains("laid out differently"))
                 {

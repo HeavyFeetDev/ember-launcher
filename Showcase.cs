@@ -396,7 +396,7 @@ namespace Ember
             var all = StatsSessions(cur);
             BackfillStats(cur, all);
             var label = cur.ForkId != null ? ForkName(cur.ForkId) : cur.Name;
-            if (all.Count == 0) { Page.Children.Add(Empty("No play sessions yet", $"Play {label} from Ember: each session's length and frame rate is recorded here.")); return; }
+            if (all.Count == 0) { Page.Children.Add(EmptyArt("No play sessions yet", $"Play {label} from Ember: each session's length and frame rate is recorded here.", "Play now", () => { if (!Busy) StartPlay(false); })); return; }
 
             // ---- headline tiles ----
             var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 14) };
@@ -449,7 +449,7 @@ namespace Ember
         {
             var sp = new StackPanel();
             sp.Children.Add(new TextBlock { Text = title.ToUpperInvariant(), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Muted") });
-            sp.Children.Add(new TextBlock { Text = value, FontSize = 30, FontWeight = FontWeights.Bold, FontFamily = (FontFamily)FindResource("DisplayFont"), Margin = new Thickness(0, 4, 0, 0) });
+            sp.Children.Add(CountUp(value, new TextBlock { FontSize = 30, FontWeight = FontWeights.Bold, FontFamily = (FontFamily)FindResource("DisplayFont"), Margin = new Thickness(0, 4, 0, 0) }));
             sp.Children.Add(new TextBlock { Text = sub, FontSize = 12, Foreground = (Brush)FindResource("Faint"), TextTrimming = TextTrimming.CharacterEllipsis });
             var b = Glass(new Border { CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1), Padding = new Thickness(20, 16, 20, 16), Margin = new Thickness(0, 0, 10, 0), Child = sp });
             HoverGlow(b);
