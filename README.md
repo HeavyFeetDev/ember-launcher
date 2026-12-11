@@ -3,7 +3,7 @@
 </p>
 
 <h3 align="center">The compatibility launcher for AMD and NVIDIA.</h3>
-<p align="center">Discover, install and run community Xbox Series compatibility builds, tuned for Radeon.</p>
+<p align="center">Discover, install and run community Xbox Series compatibility builds made for your AMD or NVIDIA card.</p>
 
 <p align="center">
   <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/HeavyFeetDev/ember-launcher?label=download&color=FF2E63&style=for-the-badge"></a>
@@ -14,7 +14,7 @@
 
 ---
 
-Ember is a desktop launcher for the community compatibility layers that run Xbox Series titles on Windows (larp, larp-amd, LarpCity and the VIctory family of forks). It started for **AMD Radeon** owners and now serves **NVIDIA GeForce** too: it detects your graphics card, lists only the builds people actually run on it, installs only that vendor's downloads, and keeps your own builds, saves and settings out of the way of updates.
+Ember is a desktop launcher for the community compatibility layers that run Xbox Series titles on Windows (larp, larp-amd, LarpCity and the VIctory family of forks). It started for **AMD** cards and now supports **NVIDIA** too: it detects your graphics card, lists only the builds people actually run on it, installs only that vendor's downloads, and keeps your own builds, saves and settings out of the way of updates.
 
 > Ember contains **no game files** and no compatibility layer of its own. It downloads the forks you choose from their own GitHub releases. You need your own copy of the game.
 
@@ -110,6 +110,14 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 
 <p align="center"><img src="assets/screenshots/splash.png" alt="Ember splash" width="70%"></p>
 
+**AMD and NVIDIA.** Ember picks the builds for your card. NVIDIA mode has its own green look and a blue-green-red fire.
+
+| AMD | NVIDIA |
+|---|---|
+| ![Discover on AMD](assets/screenshots/discover.png) | ![Discover on NVIDIA](assets/screenshots/discover-nvidia.png) |
+| ![LarpCity's AMD downloads](assets/screenshots/install.png) | ![LarpCity's NVIDIA downloads](assets/screenshots/install-nvidia.png) |
+| ![The fire on AMD](assets/screenshots/fire-amd.png) | ![The fire on NVIDIA](assets/screenshots/fire-nvidia.png) |
+
 | Library & builds | Discover |
 |---|---|
 | ![Builds](assets/screenshots/builds.png) | ![Discover](assets/screenshots/discover.png) |
@@ -117,7 +125,7 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 | ![Install](assets/screenshots/install.png) | ![Uninstall](assets/screenshots/uninstall.png) |
 | **Saves & save packs** | **Mods** |
 | ![Saves](assets/screenshots/saves.png) | ![Mods](assets/screenshots/mods.png) |
-| **Every game setting** | **Settings & Discord** |
+| **Every game setting** | **Settings: graphics card** |
 | ![Graphics](assets/screenshots/graphics.png) | ![Settings](assets/screenshots/settings.png) |
 
 ## Download

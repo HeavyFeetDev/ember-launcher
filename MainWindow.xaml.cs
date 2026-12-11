@@ -1439,7 +1439,7 @@ namespace Ember
                 var state = cur.Kind == "larp"
                     ? $"{(game != null ? $"Game v{game} · " : "")}{(custom ? "Custom" : "Official")} build {build} · Series {cur.Console.ToUpperInvariant()}"
                     : game != null ? $"Game v{game} · via Ember" : "via Ember";
-                discord.Set(details, state, started, Gpu.Nvidia ? "NVIDIA GeForce" : "AMD Radeon", repoUrl != null ? $"View {fork}" : null, repoUrl);
+                discord.Set(details, state, started, Gpu.Label, repoUrl != null ? $"View {fork}" : null, repoUrl);
             }
             else if (page == "Discover") discord.Set($"Browsing {Gpu.Label} builds", pw != null ? $"{pw.Builds.Count(b => b.ForGpu)} builds on PortWatch" : "PortWatch live board", null);
             else if (cur != null) discord.Set("In the launcher", fork != null ? $"{fork} {cur.Tag} selected" : $"{cur.Name} selected", null);
