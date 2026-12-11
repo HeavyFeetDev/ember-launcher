@@ -232,7 +232,7 @@ namespace Ember
             flame.HorizontalAlignment = HorizontalAlignment.Center;
             stack.Children.Add(flame);
             stack.Children.Add(new TextBlock { Text = "IGNITING", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x6F, 0xA8)), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 22, 0, 4) });
-            stack.Children.Add(new TextBlock { Text = Label(running), FontSize = 30, FontWeight = FontWeights.Bold, FontFamily = (FontFamily)FindResource("DisplayFont"), HorizontalAlignment = HorizontalAlignment.Center });
+            stack.Children.Add(new TextBlock { Text = Label(running), FontSize = 39, FontFamily = (FontFamily)FindResource("TitleFont"), HorizontalAlignment = HorizontalAlignment.Center });
             launchSteps = new StackPanel { Margin = new Thickness(0, 22, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
             stack.Children.Add(launchSteps);
             var hide = new Button { Content = "Hide", Margin = new Thickness(0, 26, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(22, 8, 22, 8) };
@@ -341,7 +341,7 @@ namespace Ember
             var dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 26) };
             for (int i = 0; i < 4; i++) dots.Children.Add(new Border { Width = i == welcomeStep ? 22 : 8, Height = 8, CornerRadius = new CornerRadius(4), Margin = new Thickness(4, 0, 4, 0), Background = i == welcomeStep ? (Brush)FindResource("AccentGrad") : new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)) });
             card.Children.Add(dots);
-            TextBlock H(string t) => new TextBlock { Text = t, FontSize = 30, FontWeight = FontWeights.Bold, FontFamily = (FontFamily)FindResource("DisplayFont"), HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center };
+            TextBlock H(string t) => new TextBlock { Text = t, FontSize = 39, FontFamily = (FontFamily)FindResource("TitleFont"), HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center };
             TextBlock P(string t) => new TextBlock { Text = t, FontSize = 14, Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) };
             var nav = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 30, 0, 0) };
             Button Next(string text, Action a, bool accent = true) { var b = Btn(text, a, accent: accent); b.Padding = new Thickness(26, 11, 26, 11); return b; }

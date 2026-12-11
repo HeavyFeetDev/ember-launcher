@@ -28,7 +28,8 @@
       <GradientStop Color="#FFA24D" Offset="1"/>
     </LinearGradientBrush>
 
-    <FontFamily x:Key="UiFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="UiFont">pack://application:,,,/Fonts/#Montserrat, Segoe UI</FontFamily>
+    <FontFamily x:Key="TitleFont">pack://application:,,,/Fonts/#Bebas Neue</FontFamily>
     <FontFamily x:Key="DisplayFont">pack://application:,,,/Fonts/#Outfit Thin</FontFamily>
     <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
 
@@ -298,13 +299,13 @@
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Foreground" Value="#8E8EA3"/>
       <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="FontSize" Value="13"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Margin" Value="0,0,6,0"/>
+      <Setter Property="Margin" Value="0,0,2,0"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Bd" CornerRadius="10" Padding="16,8" Background="Transparent">
+            <Border x:Name="Bd" CornerRadius="10" Padding="13,8" Background="Transparent">
               <ContentPresenter/>
             </Border>
             <ControlTemplate.Triggers>

@@ -190,7 +190,7 @@ namespace Ember
             body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var left = new StackPanel();
             left.Children.Add(new TextBlock { Text = "CONTINUE PLAYING", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Accent") });
-            left.Children.Add(new TextBlock { Text = prof.ForkId != null ? $"{ForkName(prof.ForkId)}  ·  {prof.Tag}" : prof.Name, FontSize = 24, FontWeight = FontWeights.Bold, FontFamily = (FontFamily)FindResource("DisplayFont"), Margin = new Thickness(0, 4, 0, 0) });
+            left.Children.Add(new TextBlock { Text = prof.ForkId != null ? $"{ForkName(prof.ForkId)}  ·  {prof.Tag}" : prof.Name, FontSize = 31, FontFamily = (FontFamily)FindResource("TitleFont"), Margin = new Thickness(0, 4, 0, 0) });
             var bits = new List<string> { $"Last played {Ago(last.Start.AddSeconds(last.Seconds))}", $"{Dur(last.Seconds)} session" };
             if (prof.Kind != "custom")
             {
@@ -230,7 +230,7 @@ namespace Ember
             void Tile(string value, string label)
             {
                 var sp = new StackPanel { Margin = new Thickness(0, 0, 34, 6) };
-                sp.Children.Add(new TextBlock { Text = value, FontSize = 26, FontWeight = FontWeights.Bold, FontFamily = (FontFamily)FindResource("DisplayFont") });
+                sp.Children.Add(new TextBlock { Text = value, FontSize = 34, FontFamily = (FontFamily)FindResource("TitleFont") });
                 sp.Children.Add(new TextBlock { Text = label, FontSize = 11.5, Foreground = (Brush)FindResource("Muted") });
                 tiles.Children.Add(sp);
             }

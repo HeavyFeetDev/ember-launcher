@@ -38,6 +38,8 @@ namespace Ember
         public bool Pre;
         public DateTime Published;
         public List<Asset> Assets = new List<Asset>();
+        /// A checksum list published beside the downloads (SHA256SUMS.txt), for hosts that don't give digests.
+        public string SumsUrl;
         /// Set when the fork publishes separate downloads per graphics vendor: then only one named for AMD counts.
         public bool AmdOnly;
 
@@ -79,6 +81,31 @@ namespace Ember
 
     public static class GitHub
     {
+        /// Forks that moved off GitHub to their own Gitea/Forgejo server (same release format, no digests).
+        public static readonly Dictionary<string, string> Hosts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["larpcity/larp"] = "https://git.larpcity.xyz",   // LarpCity's official builds, since December 2026
+        };
+
+        /// PortWatch names off-GitHub forks with their server in front ("git.larpcity.xyz/larpcity/larp"): keep
+        /// "owner/repo" as the id everywhere and remember the server (it is a Gitea/Forgejo, like LarpCity's).
+        public static string Normalize(string repo)
+        {
+            if (string.IsNullOrEmpty(repo)) return repo;
+            var m = System.Text.RegularExpressions.Regex.Match(repo.Trim().TrimEnd('/'), @"^(?:https?://)?([a-z0-9\-]+(?:\.[a-z0-9\-]+)+)/([\w.\-]+/[\w.\-]+?)(?:\.git)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!m.Success) return repo;
+            var host = m.Groups[1].Value.ToLowerInvariant(); var id = m.Groups[2].Value;
+            if (host == "github.com" || host == "www.github.com") return id;
+            lock (Hosts) if (!Hosts.ContainsKey(id)) Hosts[id] = "https://" + host;
+            return id;
+        }
+
+        /// The repository's web page, on GitHub or the fork's own server.
+        public static string Web(string repo) => (repo != null && Hosts.TryGetValue(repo, out var h) ? h : "https://github.com") + "/" + repo;
+        /// "github.com/owner/repo" or "git.larpcity.xyz/owner/repo".
+        public static string Short(string repo) => Web(repo).Replace("https://", "");
+        public static string HostName(string repo) => repo != null && Hosts.ContainsKey(repo) ? new Uri(Hosts[repo]).Host : "GitHub";
+
         static readonly Dictionary<string, (DateTime at, List<ReleaseInfo> list)> cache = new Dictionary<string, (DateTime, List<ReleaseInfo>)>();
 
         public static List<ReleaseInfo> Cached(string repo)
@@ -90,9 +117,11 @@ namespace Ember
         {
             lock (cache)
                 if (!force && cache.TryGetValue(repo, out var c) && DateTime.Now - c.at < TimeSpan.FromMinutes(15)) return c.list;
-            var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{repo}/releases?per_page=20");
-            req.Headers.Accept.ParseAdd("application/vnd.github+json");
+            bool gitea = Hosts.TryGetValue(repo, out var host);
+            var req = new HttpRequestMessage(HttpMethod.Get, gitea ? $"{host}/api/v1/repos/{repo}/releases?limit=50" : $"https://api.github.com/repos/{repo}/releases?per_page=20");
+            req.Headers.Accept.ParseAdd(gitea ? "application/json" : "application/vnd.github+json");
             using var resp = await Net.Http.SendAsync(req);
+            if (gitea && !resp.IsSuccessStatusCode) throw new InvalidOperationException($"{new Uri(host).Host} answered {(int)resp.StatusCode}; try again later.");
             if ((int)resp.StatusCode == 403 || (int)resp.StatusCode == 429) throw new InvalidOperationException("GitHub's hourly limit for unsigned requests is used up; try again later.");
             if ((int)resp.StatusCode == 404) throw new InvalidOperationException("The repository is gone or private.");
             if ((int)resp.StatusCode == 451) throw new InvalidOperationException("GitHub has blocked this repository.");
@@ -113,6 +142,8 @@ namespace Ember
                 };
                 if (r.TryGetProperty("assets", out var assets))
                     foreach (var a in assets.EnumerateArray())
+                    {
+                        if (System.Text.RegularExpressions.Regex.IsMatch(Str(a, "name") ?? "", @"^sha256sums(\.txt)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { info.SumsUrl = Str(a, "browser_download_url"); continue; }
                         info.Assets.Add(new Asset
                         {
                             Name = Str(a, "name"),
@@ -120,6 +151,7 @@ namespace Ember
                             Size = a.TryGetProperty("size", out var sz) ? sz.GetInt64() : 0,
                             Sha256 = Str(a, "digest")?.Replace("sha256:", "").ToUpperInvariant(),
                         });
+                    }
                 list.Add(info);
             }
             list = list.OrderByDescending(x => x.Published).ToList();
@@ -128,8 +160,28 @@ namespace Ember
             var programs = list.SelectMany(r => r.Assets).Where(a => ReleaseInfo.IsWindowsProgram(a.Name)).ToList();
             bool split = programs.Any(a => ReleaseInfo.IsAmdName(a.Name)) && programs.Any(a => ReleaseInfo.IsOtherVendorName(a.Name));
             foreach (var r in list) r.AmdOnly = split;
+            // Hosts without digests: read the newest releases' SHA256SUMS.txt (small) so their downloads are checked too.
+            if (gitea) await Task.WhenAll(list.Where(r => r.SumsUrl != null).Take(8).Select(FillSums));
             lock (cache) cache[repo] = (DateTime.Now, list);
             return list;
+        }
+
+        /// Fills the downloads' SHA-256 from the release's SHA256SUMS.txt ("<hash>  <name>" lines).
+        public static async Task FillSums(ReleaseInfo r)
+        {
+            if (r.SumsUrl == null || r.Assets.All(a => a.Sha256 != null)) return;
+            try
+            {
+                var text = await Net.Http.GetStringAsync(r.SumsUrl);
+                foreach (var line in text.Split('\n'))
+                {
+                    var m = System.Text.RegularExpressions.Regex.Match(line.Trim(), @"^([0-9a-fA-F]{64})\s+\*?(.+)$");
+                    if (!m.Success) continue;
+                    var name = Path.GetFileName(m.Groups[2].Value.Trim());
+                    foreach (var a in r.Assets.Where(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase))) a.Sha256 = m.Groups[1].Value.ToUpperInvariant();
+                }
+            }
+            catch { }
         }
 
         static string Str(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -225,12 +277,13 @@ namespace Ember
             try
             {
                 var file = Path.Combine(work, Store.Safe(asset.Name));
+                await GitHub.FillSums(rel);
                 await Download(asset, file, $"{rel.Tag}", progress, ct);
                 if (asset.Sha256 != null)
                 {
-                    progress.Report(("Checking the download against GitHub's SHA-256", 0.86));
+                    progress.Report(("Checking the download's SHA-256", 0.86));
                     var sha = FullSha(file);
-                    if (sha != asset.Sha256) throw new InvalidOperationException($"The download does not match GitHub's checksum; nothing was installed.");
+                    if (sha != asset.Sha256) throw new InvalidOperationException($"The download does not match the release's checksum; nothing was installed.");
                 }
                 var stage = Path.Combine(work, "stage");
                 Directory.CreateDirectory(stage);
@@ -296,7 +349,7 @@ namespace Ember
             try
             {
                 progress.Report(($"Cloning {repo}", 0.05));
-                var cloneArgs = tag == null ? $"clone --depth 1 https://github.com/{repo}.git src" : $"clone --depth 1 --branch \"{tag}\" https://github.com/{repo}.git src";
+                var cloneArgs = tag == null ? $"clone --depth 1 {GitHub.Web(repo)}.git src" : $"clone --depth 1 --branch \"{tag}\" {GitHub.Web(repo)}.git src";
                 await Run("git", cloneArgs, dir, line => progress.Report(("git: " + line, 0.1)), ct);
                 var commit = "";
                 await Run("git", "rev-parse --short HEAD", src, line => commit = line.Trim(), ct);
@@ -520,7 +573,7 @@ namespace Ember
                     var b = prop.Value;
                     var pb = new PwBuild
                     {
-                        Name = Str(b, "name") ?? prop.Name, Repo = Str(b, "repo"), Status = Str(b, "status"), Rt = Str(b, "rt"),
+                        Name = Str(b, "name") ?? prop.Name, Repo = GitHub.Normalize(Str(b, "repo")), Status = Str(b, "status"), Rt = Str(b, "rt"),
                         Testers = Int(b, "testers"), Reports = Int(b, "reports"), Crashes = Num(b, "crashesPerHour"), Works = Num(b, "worksShare"),
                     };
                     if (b.TryGetProperty("lab", out var lab) && lab.ValueKind == JsonValueKind.Object) { pb.Score = Num(lab, "score"); pb.Reached = Str(lab, "reached"); }

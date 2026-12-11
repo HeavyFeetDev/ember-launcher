@@ -584,7 +584,7 @@ namespace Ember
             if (downloadsLayer == null || downloadsLayer.Visibility != Visibility.Visible) return;
             downloadsLayer.Children.Clear();
             var sp = new StackPanel();
-            sp.Children.Add(new TextBlock { Text = "Downloads", FontSize = 16, FontWeight = FontWeights.SemiBold, FontFamily = (FontFamily)FindResource("DisplayFont"), Margin = new Thickness(0, 0, 0, 10) });
+            sp.Children.Add(new TextBlock { Text = "Downloads", FontSize = 21, FontFamily = (FontFamily)FindResource("TitleFont"), Margin = new Thickness(0, 0, 0, 10) });
             var items = ActiveDownloads();
             if (items.Count == 0) sp.Children.Add(new TextBlock { Text = "Nothing is downloading.", Foreground = (Brush)FindResource("Muted"), FontSize = 12.5 });
             foreach (var (name, text, frac) in items)
@@ -713,7 +713,7 @@ namespace Ember
                 CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 3, 12, 5), Margin = new Thickness(14, 0, 0, 6), BorderThickness = new Thickness(1),
                 Background = new LinearGradientBrush(Color.FromArgb(0x30, 255, 255, 255), Color.FromArgb(0x12, 255, 255, 255), 90),
                 BorderBrush = new LinearGradientBrush(Color.FromArgb(0x55, 255, 255, 255), Color.FromArgb(0x10, 255, 255, 255), 90),
-                Child = new TextBlock { Text = version, FontSize = 20, FontWeight = FontWeights.SemiBold, FontFamily = (FontFamily)FindResource("DisplayFont"), Foreground = Brushes.White },
+                Child = new TextBlock { Text = version, FontSize = 26, FontFamily = (FontFamily)FindResource("TitleFont"), Foreground = Brushes.White },
             };
             HeroTitle.Inlines.Add(new InlineUIContainer(badge) { BaselineAlignment = BaselineAlignment.Center });
         }

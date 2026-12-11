@@ -48,6 +48,7 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - **Welcome flow** on first start: find your game folder (checked), install the best-rated AMD build on PortWatch in one click, pick backdrop, music and sounds.
 - **Launch screen**: after Play, Ember shows the build igniting with live steps (shaders ready, starting, waiting for the game's window), then steps aside.
 - **Build cards with art** in the sidebar, a glowing ring on the build that's playing, and **right-click menus** on builds: play, play without mods, graphics, mods, open folder, desktop shortcut, uninstall.
+- A game-menu look: **Bebas Neue** headings with an ember bar on every section, **Montserrat** for everything else, and a Pricedown-style **EMBER** wordmark.
 - Micro-interactions: cards lift under the cursor, buttons give when pressed, header chips fade in one by one, Stats numbers count up. Empty pages get a line-art flame and the next thing to do.
 - **Stacked notifications** with icons and actions ("installed · Play now"), which wait while you read them.
 - Windows 11 **Snap Layouts** on the maximize button, and **taskbar progress** while something downloads.
@@ -171,6 +172,8 @@ Ember is free and open source, built and tested on a Radeon PC in spare time. If
 ## Credits
 
 - Ember's theme music (Settings > Launcher music): an original track by **HeavyFeet**.
+- The **EMBER** wordmark is fixed artwork made with *Pricedown* by [Typodermic Fonts](https://typodermicfonts.com); the font itself is not included.
+- Fonts: [Bebas Neue](https://github.com/dharmatype/Bebas-Neue) (Dharma Type), [Montserrat](https://github.com/JulietaUla/Montserrat) and [Outfit](https://github.com/Outfitio/Outfit-Fonts), all under the SIL Open Font License (see `Fonts/`).
 - Live data: [PortWatch](https://portwatch-vi.xyz) community reports.
 - Community save packs: the `saves` folder of [isaac-btw/AmericasLauncher](https://github.com/isaac-btw/AmericasLauncher/tree/HEAD/saves).
 - Mods in the catalog belong to their authors; each entry links to its repository and license.

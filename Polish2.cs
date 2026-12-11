@@ -166,7 +166,7 @@ namespace Ember
             var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 16, 0, 16) };
             var f = LineFlame(64); f.HorizontalAlignment = HorizontalAlignment.Center; f.Margin = new Thickness(0, 0, 0, 14);
             sp.Children.Add(f);
-            sp.Children.Add(new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold, FontFamily = (FontFamily)FindResource("DisplayFont"), HorizontalAlignment = HorizontalAlignment.Center });
+            sp.Children.Add(new TextBlock { Text = title, FontSize = 23, FontFamily = (FontFamily)FindResource("TitleFont"), HorizontalAlignment = HorizontalAlignment.Center });
             sp.Children.Add(new TextBlock { Text = text, FontSize = 13, Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxWidth = 460, Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Center });
             if (action != null && run != null)
             {

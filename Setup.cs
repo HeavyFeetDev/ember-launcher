@@ -152,7 +152,7 @@ namespace Ember
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 22) };
             row.Children.Add(Flame(64));
             var t = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0) };
-            t.Children.Add(new TextBlock { Text = "EMBER", FontSize = 34, FontWeight = FontWeights.Bold, FontFamily = (FontFamily)FindResource("DisplayFont"), Foreground = new LinearGradientBrush(Colors.White, Color.FromRgb(0xFF, 0xD9, 0xE6), 0) });
+            t.Children.Add(Wordmark.Make(40));
             t.Children.Add(new TextBlock { Text = (uninstall ? "UNINSTALL" : "SETUP") + $"  ·  v{SetupInfo.Version}", FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x6F, 0xA8)), Margin = new Thickness(2, 2, 0, 0) });
             row.Children.Add(t);
             return row;
@@ -200,7 +200,7 @@ namespace Ember
         {
             body.Children.Clear(); footer.Children.Clear();
             var existing = SetupInfo.InstalledDir();
-            body.Children.Add(new TextBlock { Text = existing != null ? "Update Ember" : "Install Ember", FontSize = 20, FontWeight = FontWeights.SemiBold, FontFamily = (FontFamily)FindResource("DisplayFont") });
+            body.Children.Add(new TextBlock { Text = existing != null ? "Update Ember" : "Install Ember", FontSize = 26, FontFamily = (FontFamily)FindResource("TitleFont") });
             body.Children.Add(Muted(existing != null
                 ? "Ember is already installed. Installing again updates it in place; your builds, saves and settings stay."
                 : "The AMD-first compatibility launcher. Choose where it goes; builds you install later are kept in a forks folder there.", 13));
@@ -318,7 +318,7 @@ namespace Ember
             check.Children.Add(new Ellipse { Fill = new SolidColorBrush(Color.FromArgb(0x30, 0x3D, 0xDC, 0x97)), Stroke = new SolidColorBrush(Color.FromRgb(0x3D, 0xDC, 0x97)), StrokeThickness = 1.5 });
             check.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse("M17,29 L25,37 L40,20"), Stroke = new SolidColorBrush(Color.FromRgb(0x3D, 0xDC, 0x97)), StrokeThickness = 3.5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round });
             body.Children.Add(check);
-            body.Children.Add(new TextBlock { Text = title, FontSize = 22, FontWeight = FontWeights.SemiBold, FontFamily = (FontFamily)FindResource("DisplayFont") });
+            body.Children.Add(new TextBlock { Text = title, FontSize = 29, FontFamily = (FontFamily)FindResource("TitleFont") });
             body.Children.Add(Muted(text, 13));
             if (launchExe != null)
                 footer.Children.Add(Btn("Launch Ember", true, () => { try { Process.Start(new ProcessStartInfo(launchExe) { UseShellExecute = true, WorkingDirectory = System.IO.Path.GetDirectoryName(launchExe) }); } catch { } Close(); }));
@@ -390,7 +390,7 @@ namespace Ember
             long forkBytes = Directory.Exists(forks) ? SizeOf(forks) : 0;
             var legacy = LegacyDirs();
             long legacyBytes = legacy.Sum(SizeOf);
-            body.Children.Add(new TextBlock { Text = "Uninstall Ember", FontSize = 20, FontWeight = FontWeights.SemiBold, FontFamily = (FontFamily)FindResource("DisplayFont") });
+            body.Children.Add(new TextBlock { Text = "Uninstall Ember", FontSize = 26, FontFamily = (FontFamily)FindResource("TitleFont") });
             body.Children.Add(Muted($"Removes Ember from {dir}, its shortcuts (including \"Play\" ones), its taskbar list and its entry in Windows' Apps list. The game's own folder is never touched.", 13));
             body.Children.Add(new Border { Height = 14 });
             body.Children.Add(SwitchRow($"Delete installed builds, saves and caches  ·  {Gb(forkBytes)}",

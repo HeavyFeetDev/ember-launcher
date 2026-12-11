@@ -57,9 +57,7 @@
             </Viewbox>
           </Border>
           <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-            <TextBlock Text="EMBER" FontSize="19" FontWeight="ExtraBold" FontFamily="{StaticResource DisplayFont}" Foreground="White">
-              <TextBlock.Effect><DropShadowEffect Color="#000000" BlurRadius="8" ShadowDepth="0" Opacity="0.6"/></TextBlock.Effect>
-            </TextBlock>
+            <ContentControl x:Name="BrandWord" Height="24" Margin="0,0,0,1" Focusable="False" IsTabStop="False"/>
             <TextBlock Text="AMD LAUNCHER" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Faint}" Margin="1,1,0,0"/>
           </StackPanel>
         </StackPanel>
@@ -263,7 +261,7 @@
                   <TextBlock x:Name="StatusText" Text="READY" FontSize="11" FontWeight="SemiBold" Margin="7,0,0,0" Foreground="#E6E6EE"/>
                 </StackPanel>
               </Border>
-              <TextBlock x:Name="HeroTitle" Text="Select a profile" FontSize="42" FontWeight="Bold" FontFamily="{StaticResource DisplayFont}" Margin="0,14,0,0" TextTrimming="CharacterEllipsis">
+              <TextBlock x:Name="HeroTitle" Text="Select a profile" FontSize="60" FontWeight="Normal" FontFamily="{StaticResource TitleFont}" Margin="0,14,0,0" TextTrimming="CharacterEllipsis">
                 <TextBlock.Effect><DropShadowEffect Color="Black" BlurRadius="18" ShadowDepth="0" Opacity="0.5"/></TextBlock.Effect>
               </TextBlock>
               <TextBlock x:Name="HeroSub" Text="" FontSize="14" Foreground="#B4B4C6" Margin="2,6,0,0" TextTrimming="CharacterEllipsis"/>
@@ -301,7 +299,7 @@
                 </Button.Template>
                 <StackPanel Orientation="Horizontal">
                   <Path x:Name="PlayIcon" Data="M0,0 L14,8 L0,16 Z" Fill="White" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                  <TextBlock x:Name="PlayText" Text="PLAY" FontSize="21" FontWeight="ExtraBold" FontFamily="{StaticResource DisplayFont}" Foreground="White" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="PlayText" Text="PLAY" FontSize="30" FontWeight="Normal" FontFamily="{StaticResource TitleFont}" Foreground="White" VerticalAlignment="Center"/>
                 </StackPanel>
               </Button>
               <TextBlock x:Name="PlayCleanLink" Text="▷  Play without mods" FontSize="12" FontWeight="SemiBold" Foreground="#FF9F7A" HorizontalAlignment="Center"
@@ -312,7 +310,7 @@
                       Background="#661A0E12" BorderBrush="#55FF6B8E" BorderThickness="1" ToolTip="Live from the game: frame rate the game renders (before frame generation), frame time, memory">
                 <StackPanel Orientation="Horizontal">
                   <Ellipse x:Name="PerfDot" Width="8" Height="8" Fill="#3DDC97" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                  <TextBlock x:Name="PerfFps" Text="--" FontSize="24" FontWeight="Bold" FontFamily="{StaticResource DisplayFont}" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="PerfFps" Text="--" FontSize="31" FontFamily="{StaticResource TitleFont}" VerticalAlignment="Center"/>
                   <TextBlock Text=" fps" FontSize="12" Foreground="#B4B4C6" VerticalAlignment="Bottom" Margin="0,0,12,4"/>
                   <TextBlock x:Name="PerfDetail" Text="" FontSize="11.5" Foreground="#B4B4C6" VerticalAlignment="Center"/>
                 </StackPanel>
@@ -370,7 +368,7 @@
           <RadioButton x:Name="NavLog" Content="Log" Style="{StaticResource NavPill}" GroupName="nav" Checked="Nav_Checked"/>
         </StackPanel>
         <StackPanel x:Name="DiscoverBarTop" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center"/>
-        <Grid x:Name="SearchWrap" HorizontalAlignment="Right" Width="240">
+        <Grid x:Name="SearchWrap" HorizontalAlignment="Right" Width="210">
           <TextBox x:Name="SearchBox" Height="36" Padding="32,0,10,0" VerticalContentAlignment="Center" TextChanged="Search_Changed"/>
           <Path Data="M6,0 A6,6 0 1 1 5.99,0 M10.5,10.5 L14,14" Stroke="#6A6A80" StrokeThickness="1.5" Margin="12,0,0,0"
                 VerticalAlignment="Center" HorizontalAlignment="Left" IsHitTestVisible="False"/>
@@ -447,8 +445,7 @@
             </Path>
           </Canvas>
         </Viewbox>
-        <TextBlock x:Name="SplashWord" Text="EMBER" FontFamily="{StaticResource DisplayFont}" FontWeight="ExtraBold" FontSize="40" Foreground="White"
-                   HorizontalAlignment="Center" Margin="0,26,0,0" Opacity="0"/>
+        <ContentControl x:Name="SplashWord" Height="56" HorizontalAlignment="Center" Margin="0,26,0,0" Opacity="0" Focusable="False" IsTabStop="False"/>
         <TextBlock x:Name="SplashTag" Text="AMD COMPATIBILITY LAUNCHER" FontSize="11" FontWeight="SemiBold" Foreground="#FF6FA8"
                    HorizontalAlignment="Center" Margin="0,6,0,0" Opacity="0"/>
       </StackPanel>

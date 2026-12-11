@@ -159,6 +159,8 @@ namespace Ember
             InitGamepad();
             InitModDrop();
             InitButtonPress();
+            BrandWord.Content = Wordmark.Make(24);
+            SplashWord.Content = Wordmark.Make(56);
             InitToasts();
             if (snapshot) Dispatcher.BeginInvoke(new Action(() => PolishDemos(a)), DispatcherPriority.Loaded);
             if (a.Contains("--launch-demo")) { running = cur; ShowLaunchScreen(); }
@@ -663,7 +665,7 @@ namespace Ember
                 CornerRadius = new CornerRadius(9),
                 Background = new SolidColorBrush(hot ? Color.FromArgb(0x30, 0xFF, 0x2E, 0x63) : Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
                 BorderBrush = new SolidColorBrush(hot ? Color.FromArgb(0x66, 0xFF, 0x6B, 0x8E) : Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)),
-                BorderThickness = new Thickness(1), Padding = new Thickness(11, 5, 11, 5), Margin = new Thickness(0, 0, 8, 8),
+                BorderThickness = new Thickness(1), Padding = new Thickness(9, 5, 9, 5), Margin = new Thickness(0, 0, 6, 7),
             };
             SetChip(b, label, value);
             Chips.Children.Add(b);
@@ -671,7 +673,7 @@ namespace Ember
 
         void SetChip(Border b, string label, string value)
         {
-            var tb = new TextBlock { FontSize = 12 };
+            var tb = new TextBlock { FontSize = 11.5 };
             tb.Inlines.Add(new System.Windows.Documents.Run(label + "  ") { Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0x9A, 0xB0)) });
             tb.Inlines.Add(new System.Windows.Documents.Run(value) { Foreground = Brushes.White, FontWeight = FontWeights.SemiBold });
             b.Child = tb;
@@ -724,13 +726,24 @@ namespace Ember
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            left.Children.Add(new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeights.SemiBold, FontFamily = (FontFamily)FindResource("DisplayFont") });
-            if (!string.IsNullOrEmpty(sub)) left.Children.Add(new TextBlock { Text = sub, FontSize = 12.5, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 3, 12, 0), TextWrapping = TextWrapping.Wrap });
+            // Title: an ember bar, then the title in Bebas, like a game menu's section header.
+            var tr = new StackPanel { Orientation = Orientation.Horizontal };
+            tr.Children.Add(new Border { Width = 4, Height = 20, CornerRadius = new CornerRadius(2), Background = (Brush)FindResource("AccentGrad"), Margin = new Thickness(0, 0, 10, 2), VerticalAlignment = VerticalAlignment.Center });
+            tr.Children.Add(new TextBlock { Text = title, FontSize = 26, FontFamily = (FontFamily)FindResource("TitleFont"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 0, -2) });
+            left.Children.Add(tr);
+            if (!string.IsNullOrEmpty(sub)) left.Children.Add(new TextBlock { Text = sub, FontSize = 12.5, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(14, 4, 12, 0), TextWrapping = TextWrapping.Wrap });
             head.Children.Add(left);
             if (action is FrameworkElement fe) { fe.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(fe, 1); head.Children.Add(fe); }
             var stack = new StackPanel();
             stack.Children.Add(head);
-            if (body != null) stack.Children.Add(body);
+            if (body != null)
+            {
+                // A hairline under the header that fades out to the right.
+                var line = new LinearGradientBrush(Color.FromArgb(0x70, 0xFF, 0x5A, 0x6E), Color.FromArgb(0, 0xFF, 0xFF, 0xFF), 0);
+                line.GradientStops.Insert(1, new GradientStop(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF), 0.35));
+                stack.Children.Add(new Border { Height = 1, Background = line, Margin = new Thickness(0, -2, 0, 16) });
+                stack.Children.Add(body);
+            }
             var card = new Border
             {
                 CornerRadius = new CornerRadius(16),
@@ -2003,17 +2016,17 @@ namespace Ember
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(54) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            g.Children.Add(new TextBlock { Text = rank > 0 ? rank.ToString() : "—", FontSize = 26, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 0, 0), Foreground = rank > 0 && rank <= 3 ? (Brush)FindResource("AccentGradText") : (Brush)FindResource("Faint") });
+            g.Children.Add(new TextBlock { Text = rank > 0 ? rank.ToString() : "—", FontSize = 38, FontFamily = (FontFamily)FindResource("TitleFont"), Margin = new Thickness(0, 2, 0, 0), Foreground = rank > 0 && rank <= 3 ? (Brush)FindResource("AccentGradText") : (Brush)FindResource("Faint") });
 
             var mid = new StackPanel { Margin = new Thickness(0, 0, 20, 0) };
             var head = new StackPanel { Orientation = Orientation.Horizontal };
-            head.Children.Add(new TextBlock { Text = name, FontSize = 16, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+            head.Children.Add(new TextBlock { Text = name, FontSize = 25, FontFamily = (FontFamily)FindResource("TitleFont"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
             if (installed.Count > 0) head.Children.Add(Pill(installed.Count == 1 ? $"INSTALLED · {installed[0].Tag}" : $"{installed.Count} VERSIONS INSTALLED", "#3DDC97"));
             if (IsNewBuild(repo)) head.Children.Add(Pill("NEW", "#FFC15C", "New on PortWatch since you last looked"));
             if (b?.Status != null && b.Status != "testing") head.Children.Add(Pill(b.Status.ToUpperInvariant(), "#FFD23F"));
             mid.Children.Add(head);
-            var repoText = new TextBlock { Text = "github.com/" + repo, FontSize = 12, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 3, 0, 0), Cursor = Cursors.Hand };
-            repoText.MouseLeftButtonUp += (s, e) => OpenUrl("https://github.com/" + repo);
+            var repoText = new TextBlock { Text = GitHub.Short(repo), FontSize = 12, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 3, 0, 0), Cursor = Cursors.Hand };
+            repoText.MouseLeftButtonUp += (s, e) => OpenUrl(GitHub.Web(repo));
             mid.Children.Add(repoText);
             if (b != null)
             {
@@ -2042,13 +2055,13 @@ namespace Ember
 
             var right = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             var score = new TextBlock { HorizontalAlignment = HorizontalAlignment.Right };
-            score.Inlines.Add(new System.Windows.Documents.Run(b != null && b.Score >= 0 ? b.Score.ToString("0.0") : "—") { FontSize = 30, FontWeight = FontWeights.Bold });
+            score.Inlines.Add(new System.Windows.Documents.Run(b != null && b.Score >= 0 ? b.Score.ToString("0.0") : "—") { FontSize = 42, FontFamily = (FontFamily)FindResource("TitleFont") });
             score.Inlines.Add(new System.Windows.Documents.Run(b != null && b.Score >= 0 ? " %" : "") { FontSize = 14, Foreground = (Brush)FindResource("Muted") });
             right.Children.Add(score);
             right.Children.Add(new TextBlock { Text = "lab score", FontSize = 11, Foreground = (Brush)FindResource("Faint"), HorizontalAlignment = HorizontalAlignment.Right });
             bool open = expanded.Contains(repo);
             var btns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
-            btns.Children.Add(Btn("GitHub", () => OpenUrl("https://github.com/" + repo), margin: new Thickness(0)));
+            btns.Children.Add(Btn(GitHub.Hosts.ContainsKey(repo) ? "Source" : "GitHub", () => OpenUrl(GitHub.Web(repo)), margin: new Thickness(0)));
             btns.Children.Add(Btn(open ? "Hide versions" : installed.Count > 0 ? "Versions" : "Install", () => { if (!expanded.Remove(repo)) expanded.Add(repo); RenderPage(); }, accent: !open, margin: new Thickness(6, 0, 0, 0)));
             right.Children.Add(btns);
             if (installed.Count > 0)

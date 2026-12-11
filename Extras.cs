@@ -171,7 +171,7 @@ namespace Ember
             body.Children.Add(logBox);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
             actions.Children.Add(Btn("Zip logs for a report", () => MakeReport(c), accent: true, margin: new Thickness(0)));
-            if (cur.ForkId != null && IsRepo(cur.ForkId)) { var repo = cur.ForkId; actions.Children.Add(Btn("Report on GitHub", () => OpenUrl($"https://github.com/{repo}/issues"))); }
+            if (cur.ForkId != null && IsRepo(cur.ForkId)) { var repo = cur.ForkId; actions.Children.Add(Btn($"Report on {(GitHub.Hosts.ContainsKey(repo) ? "their tracker" : "GitHub")}", () => OpenUrl($"{GitHub.Web(repo)}/issues"))); }
             if (cur.Kind == "larp") actions.Children.Add(Btn("Try without mods", () => StartPlay(clean: true)));
             actions.Children.Add(Btn("Dismiss", () => { config.LastCrash = null; SaveConfig(); RenderPage(); }));
             body.Children.Add(actions);
