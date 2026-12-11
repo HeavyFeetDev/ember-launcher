@@ -219,7 +219,9 @@ namespace Ember
 
         const string Manifest = "ember-mods.json";
 
-        public static string DirFor(Profile p) => p.Kind == "larp" ? Path.Combine(p.RunnerDir, "mods") : Path.Combine(Saves.VictoryHome, "mods");
+        /// The mods folder the build loads: larp packages' and one-program builds Ember knows have their own
+        /// (beside the program); other VIctory-style programs share %LOCALAPPDATA%\victory\mods.
+        public static string DirFor(Profile p) => p.Kind == "larp" || ExeEngine.Of(p) != null ? Path.Combine(p.RunnerDir, "mods") : Path.Combine(Saves.VictoryHome, "mods");
         public static string GlobalLarpDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "larp", "mods");
 
         public static List<ModFile> List(string dir)

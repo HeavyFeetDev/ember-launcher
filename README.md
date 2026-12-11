@@ -63,6 +63,10 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - Your fork's saves at a glance, **Back up now**, and an automatic backup before every Play (newest 15 kept; your own backups are never removed).
 - Restore any backup, import a save zip or folder, or install a community **save pack** (chapter starts, story percentages). Every replace backs up your current saves first and is unpacked safely beside them before swapping.
 
+**Mods from PortWatch**
+- The Mods tab browses [PortWatch's mod list](https://portwatch-vi.xyz/mods/) live (other launchers left out): banners, categories, stars and likes, the latest release, and **"Works on <this build>"** from players' reports. Filter, sort by trending, most liked, newest or works here, and search.
+- Mods made for larp's mods folder install in one click (checked against GitHub's SHA-256), with on/off, update and remove, and an **Update all** card. Others get **Get it**, or drop their `.zip` / `.dll` / `.asi` onto Ember to install them into the right folder.
+
 **Mods for each build**
 - **Mods for this build:** a catalog ([`catalog/mods.json`](catalog/mods.json)) of trainers and mods with the runtimes they work with. Each build only sees what works with it, and only when the mod's latest release has a download for it.
 - One-click **install, update, on/off and remove**, placed exactly as each mod's own installer does, SHA-256 checked. Ember never overwrites larp's own files or your own mods, and refuses mods whose loaders clash.

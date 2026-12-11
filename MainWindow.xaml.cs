@@ -157,6 +157,7 @@ namespace Ember
             var a = Environment.GetCommandLineArgs();
             InitLaunchpad();
             InitGamepad();
+            InitModDrop();
             if (!snapshot && a.Contains("--play")) _ = Dispatcher.BeginInvoke(new Action(() => HandleArgs(a, false)), DispatcherPriority.ApplicationIdle);
 
             // Ember.exe --install owner/repo [tag]: install headlessly (newest release without a tag) and quit.
@@ -682,8 +683,8 @@ namespace Ember
             bool log = page == "Log";
             LogPage.Visibility = log ? Visibility.Visible : Visibility.Collapsed;
             PageScroll.Visibility = log ? Visibility.Collapsed : Visibility.Visible;
-            SearchWrap.Visibility = page == "Graphics" || page == "Runner" || page == "Discover" ? Visibility.Visible : Visibility.Hidden;
-            SearchHint.Text = page == "Discover" ? "Search builds  ·  Ctrl+K" : "Search settings  ·  Ctrl+K";
+            SearchWrap.Visibility = page == "Graphics" || page == "Runner" || page == "Discover" || page == "Mods" ? Visibility.Visible : Visibility.Hidden;
+            SearchHint.Text = page == "Discover" ? "Search builds  ·  Ctrl+K" : page == "Mods" ? "Search mods  ·  Ctrl+K" : "Search settings  ·  Ctrl+K";
             NavPills.Visibility = page == "Discover" || page == "Settings" ? Visibility.Collapsed : Visibility.Visible;
             Dispatcher.BeginInvoke(new Action(() => MoveGlider(false)), DispatcherPriority.Loaded);
             if (page == "Discover") { RenderDiscover(); return; }
@@ -1685,6 +1686,7 @@ namespace Ember
                 Page.Children.Add(Banner($"{global.Count} mod(s) in %LOCALAPPDATA%\\larp\\mods are also loaded, by every larp on this PC.", "#FF8A2B", Btn("Open", () => OpenFolder(Mods.GlobalLarpDir))));
 
             CatalogCard();
+            ModsHubCards();
 
             // Installed
             var list = new StackPanel();
