@@ -174,8 +174,9 @@ namespace Ember
                     var m = Regex.Match(name, rule.From, RegexOptions.IgnoreCase);
                     if (!m.Success) continue;
                     var rel2 = m.Groups[1].Value.Replace('/', IOPath.DirectorySeparatorChar);
-                    if (rel2.Length == 0 || rel2.Contains("..") || IOPath.IsPathRooted(rel2)) throw new InvalidDataException("Unsafe path in the download: " + name);
                     var root = rule.To == "bin" ? "bin" : "mods";
+                    // Zip Slip guard: the entry's path must resolve inside the version's bin or mods folder.
+                    if (rel2.Length == 0 || SafePath.Inside(IOPath.Combine(versionDir, root), rel2) == null) throw new InvalidDataException("Unsafe path in the download: " + name);
                     plan.Add((IOPath.Combine(root, rel2), read()));
                     break;
                 }

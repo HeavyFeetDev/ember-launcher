@@ -319,8 +319,9 @@ namespace Ember
                         foreach (var x in pick)
                         {
                             var rel = withMods.Count > 0 ? Regex.Replace(x.FullName.Replace('\\', '/'), "^(?:[^/]+/)?mods/", "", RegexOptions.IgnoreCase) : x.Name;
-                            if (rel.Contains("..") || IOPath.IsPathRooted(rel)) continue;
-                            var dest = IOPath.Combine(dir, rel.Replace('/', IOPath.DirectorySeparatorChar));
+                            // Zip Slip guard: the entry's path must resolve inside the mods folder.
+                            var dest = SafePath.Inside(dir, rel);
+                            if (dest == null) continue;
                             Directory.CreateDirectory(IOPath.GetDirectoryName(dest));
                             x.ExtractToFile(dest, true);
                             added.Add(rel);
