@@ -120,6 +120,7 @@ namespace Ember
             var gpuEarly = Array.IndexOf(Environment.GetCommandLineArgs(), "--gpu");
             if (gpuEarly >= 0 && gpuEarly + 1 < Environment.GetCommandLineArgs().Length) Gpu.Set(Environment.GetCommandLineArgs()[gpuEarly + 1]);
             Gpu.ApplyTheme();
+            GitHub.TestNoGitHub = Environment.GetCommandLineArgs().Contains("--no-github");
             InitializeComponent();
             var args = Environment.GetCommandLineArgs();
             snapshot = args.Contains("--snapshot") || args.Contains("--install") || args.Contains("--uninstall") || args.Contains("--launch-plan") || args.Contains("--fire-bench");
@@ -2132,7 +2133,7 @@ namespace Ember
             right.Children.Add(new TextBlock { Text = "lab score", FontSize = 11, Foreground = (Brush)FindResource("Faint"), HorizontalAlignment = HorizontalAlignment.Right });
             bool open = expanded.Contains(repo);
             var btns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
-            btns.Children.Add(Btn(GitHub.Hosts.ContainsKey(repo) ? "Source" : "GitHub", () => OpenUrl(GitHub.Web(repo)), margin: new Thickness(0)));
+            btns.Children.Add(Btn(GitHub.HostName(repo) != "GitHub" ? "Source" : "GitHub", () => OpenUrl(GitHub.Web(repo)), margin: new Thickness(0)));
             btns.Children.Add(Btn(open ? "Hide versions" : installed.Count > 0 ? "Versions" : "Install", () => { if (!expanded.Remove(repo)) expanded.Add(repo); RenderPage(); }, accent: !open, margin: new Thickness(6, 0, 0, 0)));
             right.Children.Add(btns);
             if (installed.Count > 0)

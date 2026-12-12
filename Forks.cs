@@ -102,11 +102,25 @@ namespace Ember
             return id;
         }
 
-        /// The repository's web page, on GitHub or the fork's own server.
-        public static string Web(string repo) => (repo != null && Hosts.TryGetValue(repo, out var h) ? h : "https://github.com") + "/" + repo;
+        /// Forks on GitHub that keep a mirror elsewhere (same releases, on a Gitea/Forgejo server), used when GitHub
+        /// can't be reached or has taken the repository down: id → mirror's base URL with its own owner/repo.
+        public static readonly Dictionary<string, string> Mirrors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["skuza-oss/vodka"] = "https://git.gtahub.st/skuza/vodka",   // VODKA's own mirror (its README names it)
+        };
+        /// Repositories whose last release list came from their mirror (GitHub didn't answer).
+        static readonly HashSet<string> OnMirror = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public static bool UsingMirror(string repo) { lock (OnMirror) return repo != null && OnMirror.Contains(repo); }
+
+        /// The repository's web page: GitHub, the fork's own server, or its mirror when GitHub is unavailable.
+        public static string Web(string repo)
+        {
+            if (repo != null && UsingMirror(repo) && Mirrors.TryGetValue(repo, out var m)) return m;
+            return (repo != null && Hosts.TryGetValue(repo, out var h) ? h : "https://github.com") + "/" + repo;
+        }
         /// "github.com/owner/repo" or "git.larpcity.xyz/owner/repo".
         public static string Short(string repo) => Web(repo).Replace("https://", "");
-        public static string HostName(string repo) => repo != null && Hosts.ContainsKey(repo) ? new Uri(Hosts[repo]).Host : "GitHub";
+        public static string HostName(string repo) => repo == null ? "GitHub" : UsingMirror(repo) && Mirrors.ContainsKey(repo) ? new Uri(Mirrors[repo]).Host : Hosts.ContainsKey(repo) ? new Uri(Hosts[repo]).Host : "GitHub";
 
         static readonly Dictionary<string, (DateTime at, List<ReleaseInfo> list)> cache = new Dictionary<string, (DateTime, List<ReleaseInfo>)>();
 
@@ -120,16 +134,19 @@ namespace Ember
             lock (cache)
                 if (!force && cache.TryGetValue(repo, out var c) && DateTime.Now - c.at < TimeSpan.FromMinutes(15)) return c.list;
             bool gitea = Hosts.TryGetValue(repo, out var host);
-            var req = new HttpRequestMessage(HttpMethod.Get, gitea ? $"{host}/api/v1/repos/{repo}/releases?limit=50" : $"https://api.github.com/repos/{repo}/releases?per_page=20");
-            req.Headers.Accept.ParseAdd(gitea ? "application/json" : "application/vnd.github+json");
-            using var resp = await Net.Http.SendAsync(req);
-            if (gitea && !resp.IsSuccessStatusCode) throw new InvalidOperationException($"{new Uri(host).Host} answered {(int)resp.StatusCode}; try again later.");
-            if ((int)resp.StatusCode == 403 || (int)resp.StatusCode == 429) throw new InvalidOperationException("GitHub's hourly limit for unsigned requests is used up; try again later.");
-            if ((int)resp.StatusCode == 404) throw new InvalidOperationException("The repository is gone or private.");
-            if ((int)resp.StatusCode == 451) throw new InvalidOperationException("GitHub has blocked this repository.");
-            resp.EnsureSuccessStatusCode();
+            string json;
+            try { json = await FetchReleases(gitea ? $"{host}/api/v1/repos/{repo}/releases?limit=50" : $"https://api.github.com/repos/{repo}/releases?per_page=20", gitea, host); lock (OnMirror) OnMirror.Remove(repo); }
+            catch (Exception) when (!gitea && Mirrors.TryGetValue(repo, out var mirror))
+            {
+                // GitHub first; its mirror when GitHub is down, rate-limited, blocked or has removed the repository.
+                var u = new Uri(mirror);
+                var mhost = $"{u.Scheme}://{u.Host}";
+                json = await FetchReleases($"{mhost}/api/v1/repos{u.AbsolutePath.TrimEnd('/')}/releases?limit=50", true, mhost);
+                gitea = true;
+                lock (OnMirror) OnMirror.Add(repo);
+            }
             var list = new List<ReleaseInfo>();
-            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            using var doc = JsonDocument.Parse(json);
             foreach (var r in doc.RootElement.EnumerateArray())
             {
                 if (r.TryGetProperty("draft", out var d) && d.GetBoolean()) continue;
@@ -166,6 +183,23 @@ namespace Ember
             if (gitea) await Task.WhenAll(list.Where(r => r.SumsUrl != null).Take(8).Select(FillSums));
             lock (cache) cache[repo] = (DateTime.Now, list);
             return list;
+        }
+
+        /// Test switch --no-github: GitHub counts as unreachable, to try mirrors.
+        public static bool TestNoGitHub;
+
+        static async Task<string> FetchReleases(string url, bool gitea, string host)
+        {
+            if (TestNoGitHub && !gitea) throw new InvalidOperationException("GitHub unreachable (--no-github)");
+            var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Accept.ParseAdd(gitea ? "application/json" : "application/vnd.github+json");
+            using var resp = await Net.Http.SendAsync(req);
+            if (gitea && !resp.IsSuccessStatusCode) throw new InvalidOperationException($"{new Uri(host).Host} answered {(int)resp.StatusCode}; try again later.");
+            if ((int)resp.StatusCode == 403 || (int)resp.StatusCode == 429) throw new InvalidOperationException("GitHub's hourly limit for unsigned requests is used up; try again later.");
+            if ((int)resp.StatusCode == 404) throw new InvalidOperationException("The repository is gone or private.");
+            if ((int)resp.StatusCode == 451) throw new InvalidOperationException("GitHub has blocked this repository.");
+            resp.EnsureSuccessStatusCode();
+            return await resp.Content.ReadAsStringAsync();
         }
 
         /// Fills the downloads' SHA-256 from the release's SHA256SUMS.txt ("<hash>  <name>" lines).

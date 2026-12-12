@@ -29,6 +29,7 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - Releases are downloaded from GitHub and checked against GitHub's SHA-256 before anything is installed.
 - When a fork publishes separate packages per GPU (AMD / NVIDIA / Intel Arc / Linux), Ember only offers the one for your card.
 - Forks that publish no downloads can be built from source (git + cargo).
+- **Mirrors**: forks that keep a copy of their releases off GitHub (VODKA on git.gtahub.st) still install if GitHub is down or removes them. Ember tries GitHub first, then the mirror, with the same SHA-256 checks.
 - Builds that ship their own runtime downloader (VODKA's `get-runtimes.ps1`) get what your card needs at install: the DirectX 12 runtime, FSR, and on NVIDIA also DLSS and Streamline (frame generation, Reflex). The Runner tab shows each one and can fetch what's missing.
 - Every version gets its own folder. Saves, settings and the shader cache are shared per fork, so switching versions keeps your progress.
 
