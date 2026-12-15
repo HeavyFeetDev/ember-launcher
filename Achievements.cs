@@ -67,6 +67,48 @@ namespace Ember
         /// local-achievements\pak\ across updates until the release's pack changes. The mod works without it.
         public const string PakName = "local_achievements.pak";
         static string PakDir => Path.Combine(Root, "pak");
+        /// Its 55 achievement icons (64×64 PNGs, about 6 KB each). They are built into its DLL, not a release file,
+        /// so Ember fetches the same files from his repository at the installed version, for its Achievements tab.
+        public static string IconsDir => Path.Combine(Root, "icons");
+        static string IconsTagFile => Path.Combine(IconsDir, "version.txt");
+
+        /// Brings the icons to the installed version (only when that changed or some are missing). Quiet on failure:
+        /// the tab shows its badges then, and the next start tries again. Returns how many were fetched.
+        public static async Task<int> EnsureIcons(IEnumerable<int> ids, CancellationToken ct = default)
+        {
+            var have = Installed();
+            if (have == null) return 0;
+            var tag = have.Value.tag;
+            var want = ids.Distinct().Where(i => i > 0 && i < 10000).ToList();
+            bool current = File.Exists(IconsTagFile) && File.ReadAllText(IconsTagFile).Trim() == tag;
+            if (current && want.All(i => File.Exists(Path.Combine(IconsDir, i + ".png")))) return 0;
+            var work = Path.Combine(Root, ".download", "icons");
+            try
+            {
+                if (Directory.Exists(work)) Directory.Delete(work, true);
+                Directory.CreateDirectory(work);
+                int got = 0;
+                foreach (var id in want)
+                {
+                    var url = $"https://raw.githubusercontent.com/{Repo}/{Uri.EscapeDataString(tag)}/bundle/achievements-icons/{id}.png";
+                    using var resp = await Net.Http.GetAsync(url, ct);
+                    if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) continue;   // that one has no icon
+                    resp.EnsureSuccessStatusCode();
+                    var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
+                    // A PNG, and small: anything else is not used.
+                    if (bytes.Length < 8 || bytes.Length > 1 << 20 || bytes[0] != 0x89 || bytes[1] != (byte)'P' || bytes[2] != (byte)'N' || bytes[3] != (byte)'G') continue;
+                    await File.WriteAllBytesAsync(Path.Combine(work, id + ".png"), bytes, ct);
+                    got++;
+                }
+                if (got == 0) return 0;   // none at this version (moved, or none yet): keep what was there
+                if (Directory.Exists(IconsDir)) Directory.Delete(IconsDir, true);
+                Directory.Move(work, IconsDir);
+                File.WriteAllText(IconsTagFile, tag);
+                return got;
+            }
+            catch { try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch { } return 0; }
+        }
+
         /// Map photos turned off: the pack goes from Ember (each build's copy at its next Play).
         public static void RemovePhotos()
         {

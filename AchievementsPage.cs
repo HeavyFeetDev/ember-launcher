@@ -118,7 +118,7 @@ namespace Ember
             return all.Values.OrderBy(e => e.Id).ToList();
         }
 
-        /// The player's picture for one, if added (<number>.png, .jpg or .jpeg).
+        /// The picture for one: the player's own (<number>.png, .jpg or .webp), else Kindeeer's icon.
         public static string Image(int id)
         {
             foreach (var ext in new[] { ".png", ".jpg", ".jpeg", ".webp" })
@@ -126,7 +126,8 @@ namespace Ember
                 var f = IOPath.Combine(ImagesDir, id + ext);
                 if (File.Exists(f)) return f;
             }
-            return null;
+            var icon = IOPath.Combine(Achievements.IconsDir, id + ".png");
+            return File.Exists(icon) ? icon : null;
         }
     }
 

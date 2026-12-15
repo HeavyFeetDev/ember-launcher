@@ -199,6 +199,7 @@ namespace Ember
                     File.AppendAllText(logFile, $"ACH OK {r ?? "nothing to do"} · installed {Achievements.Installed()?.tag} · pak {(Achievements.Pak != null ? "yes" : "no")}\r\n");
                 }
                 catch (Exception ex) { File.AppendAllText(logFile, "ACH FAIL " + ex.Message + "\r\n"); }
+                File.AppendAllText(logFile, $"ICONS fetched {await Achievements.EnsureIcons(AchievementBook.Load().Select(x => x.Id))} · in folder {(Directory.Exists(Achievements.IconsDir) ? Directory.GetFiles(Achievements.IconsDir, "*.png").Length : 0)}\r\n");
                 Close();
                 return;
             }
@@ -1680,6 +1681,8 @@ namespace Ember
             }
             catch (Exception ex) { if (manual || Achievements.Installed() == null) ToastMsg(ex.Message, false); }
             finally { if (page == "Settings" || page == "Achievements") RenderPage(); }
+            // Its achievement icons, for the Achievements tab (from his repository; GitHub's API limit doesn't apply).
+            if (await Achievements.EnsureIcons(AchievementBook.Load().Select(e => e.Id)) > 0 && page == "Achievements") RenderPage();
         }
 
         bool photosNotNow;
