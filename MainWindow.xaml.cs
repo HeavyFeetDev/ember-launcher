@@ -309,6 +309,10 @@ namespace Ember
                     if (string.Equals(PageName(rb), a[i + 1], StringComparison.OrdinalIgnoreCase)) rb.IsChecked = true;
             if (i >= 0 && i + 1 < a.Length && a[i + 1].Equals("Discover", StringComparison.OrdinalIgnoreCase)) ShowDiscover();
             if (i >= 0 && i + 1 < a.Length && a[i + 1].Equals("Settings", StringComparison.OrdinalIgnoreCase)) Settings_Click(null, null);
+            var st = Array.IndexOf(a, "--settings-tab");
+            if (st >= 0 && st + 1 < a.Length) { settingsTab = a[st + 1]; RenderPage(); }
+            var sq = Array.IndexOf(a, "--search");
+            if (sq >= 0 && sq + 1 < a.Length) SearchBox.Text = a[sq + 1];
             var j = Array.IndexOf(a, "--snapshot");
             if (j >= 0 && j + 1 < a.Length)
             {
@@ -471,10 +475,32 @@ namespace Ember
 
         /// Windows 11's frosted backdrop behind the whole window (Acrylic or Mica), with the panels as tinted
         /// glass over it; "off" gives the solid look.
+        /// The picture backdrop: the player's own picture, else Ember's smoke; darkened a little so text stays readable.
+        Brush BackdropBrush()
+        {
+            try
+            {
+                var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                bmp.BeginInit();
+                bmp.UriSource = !string.IsNullOrEmpty(config.BackdropImage) && File.Exists(config.BackdropImage)
+                    ? new Uri(config.BackdropImage) : new Uri("pack://application:,,,/Assets/backdrop-smoke.png");
+                bmp.DecodePixelWidth = 2560; bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                bmp.EndInit(); bmp.Freeze();
+                var g = new DrawingGroup();
+                var rect = new Rect(0, 0, bmp.PixelWidth, bmp.PixelHeight);
+                g.Children.Add(new ImageDrawing(bmp, rect));
+                var brush = new DrawingBrush(g) { Stretch = Stretch.UniformToFill, AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Center };
+                brush.Freeze();
+                return brush;
+            }
+            catch { return null; }
+        }
+
         void ApplyAppearance()
         {
             var hwnd = new WindowInteropHelper(this).Handle;
-            bool glass = config.Backdrop != "off" && !snapshot && hwnd != IntPtr.Zero;
+            bool picture = config.Backdrop == "image";
+            bool glass = config.Backdrop != "off" && !picture && !snapshot && hwnd != IntPtr.Zero;
             try
             {
                 var src = HwndSource.FromHwnd(hwnd);
@@ -487,6 +513,14 @@ namespace Ember
             catch { glass = false; }
             Brush B(string hex) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; }
             bool mica = config.Backdrop == "mica";
+            if (picture && BackdropBrush() is { } pic)
+            {   // A picture behind everything; the panels let it through like glass does.
+                RootGrid.Background = pic;
+                SidebarBorder.Background = B("#700A0A10");
+                Application.Current.Resources["Card"] = B("#A0121219");
+                Application.Current.Resources["StrokeSoft"] = B("#2A2A36");
+                return;
+            }
             RootGrid.Background = glass ? B(mica ? "#B807070A" : "#9407070A") : (Brush)FindResource("Bg");
             SidebarBorder.Background = glass ? B(mica ? "#900C0C12" : "#8C0C0C12") : B("#C40C0C12");
             Application.Current.Resources["Card"] = glass ? B("#A8131319") : B("#D8121219");
@@ -682,7 +716,7 @@ namespace Ember
         void Search_Changed(object s, TextChangedEventArgs e)
         {
             SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (page == "Graphics" || page == "Runner" || page == "Discover") RenderPage();
+            if (page == "Graphics" || page == "Runner" || page == "Discover" || page == "Settings") RenderPage();
         }
 
         void RenderHero()
@@ -696,7 +730,7 @@ namespace Ember
             if (page == "Settings")
             {
                 HeroTitle.Text = "Settings";
-                HeroSub.Text = "Graphics card, Discord presence and the game folder for every installed version.";
+                HeroSub.Text = "Ember, achievements, a check of this PC, updates and credits. Search finds a setting on any tab.";
                 StatusText.Text = "EMBER";
                 StatusDot.Fill = (Brush)FindResource("Accent");
                 AddChip("Discord", DiscordState().text, discord.Connected && discord.Status == "Connected");
@@ -785,7 +819,8 @@ namespace Ember
             bool log = page == "Log";
             LogPage.Visibility = log ? Visibility.Visible : Visibility.Collapsed;
             PageScroll.Visibility = log ? Visibility.Collapsed : Visibility.Visible;
-            SearchWrap.Visibility = page == "Graphics" || page == "Runner" || page == "Discover" || page == "Mods" ? Visibility.Visible : Visibility.Hidden;
+            SearchWrap.Visibility = page == "Graphics" || page == "Runner" || page == "Discover" || page == "Mods" || page == "Settings" ? Visibility.Visible : Visibility.Hidden;
+            DiscoverBarTop.Visibility = Visibility.Collapsed;
             SearchHint.Text = page == "Discover" ? "Search builds  ·  Ctrl+K" : page == "Mods" ? "Search mods  ·  Ctrl+K" : "Search settings  ·  Ctrl+K";
             NavPills.Visibility = page == "Discover" || page == "Settings" ? Visibility.Collapsed : Visibility.Visible;
             Dispatcher.BeginInvoke(new Action(() => MoveGlider(false)), DispatcherPriority.Loaded);
@@ -1579,13 +1614,22 @@ namespace Ember
             return gameVer;
         }
 
-        void RenderSettings()
+        void RenderGeneralSettings()
         {
             var look = new StackPanel();
-            look.Children.Add(Row("Window backdrop", "Acrylic: frosted glass that shows a blur of what's behind Ember. Mica: a calmer tint of your wallpaper. Off: solid.",
-                Combo(new[] { "Acrylic", "Mica", "Off" }, char.ToUpperInvariant(config.Backdrop[0]) + config.Backdrop.Substring(1), false, v =>
+            look.Children.Add(Row("Window backdrop", "Acrylic: frosted glass that shows a blur of what's behind Ember. Mica: a calmer tint of your wallpaper. Smoke: Ember's own picture. Your picture: any picture you choose. Off: solid.",
+                Combo(new[] { "Acrylic", "Mica", "Smoke", "Your picture…", "Off" },
+                    config.Backdrop == "image" ? (string.IsNullOrEmpty(config.BackdropImage) ? "Smoke" : "Your picture…") : char.ToUpperInvariant(config.Backdrop[0]) + config.Backdrop.Substring(1), false, v =>
                 {
-                    config.Backdrop = v.ToLowerInvariant(); SaveConfig(); ApplyAppearance(); RenderSide(); RenderPage(); ToastMsg($"Backdrop: {v}");
+                    if (v == "Your picture…")
+                    {
+                        var dlg = new Microsoft.Win32.OpenFileDialog { Title = "A picture for Ember's background", Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.webp" };
+                        if (dlg.ShowDialog(this) != true) { RenderPage(); return; }
+                        config.BackdropImage = dlg.FileName;
+                    }
+                    else if (v == "Smoke") config.BackdropImage = null;
+                    config.Backdrop = v is "Smoke" or "Your picture…" ? "image" : v.ToLowerInvariant();
+                    SaveConfig(); ApplyAppearance(); RenderSide(); RenderPage(); ToastMsg($"Backdrop: {(v == "Your picture…" ? IOPath.GetFileName(config.BackdropImage) : v)}");
                 }, 180)));
             var fireOn = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = config.FireEffect };
             fireOn.Click += (s, e) => { config.FireEffect = fireOn.IsChecked == true; fire.Enabled = config.FireEffect; SaveConfig(); };
@@ -1601,10 +1645,6 @@ namespace Ember
             trayOn.VerticalAlignment = VerticalAlignment.Center; trayOn.Margin = new Thickness(10, 0, 0, 0);
             behave.Children.Add(Row("Keep Ember in the tray", "On: closing the window keeps Ember running in the system tray, with Play, Play without mods, Stop game and Quit on its icon. Off: closing the window quits Ember. Windows 11 hides new tray icons, so with this on Ember shows its own icon on the taskbar (only Ember's). If Windows ever hides it again: taskbar settings > Other system tray icons > Ember.", trayRow));
             Page.Children.Add(Card("Behaviour", null, behave));
-
-            GpuCard();
-            AchievementsCard();
-            AchievementSettingsCard();
 
             // Discord
             var d = new StackPanel();
@@ -1628,7 +1668,6 @@ namespace Ember
             var g = new StackPanel();
             g.Children.Add(Row("Game folder", "Where game_scarlett_master.exe is. Used by every installed version.", gameRow));
             Page.Children.Add(Card("Game", null, g));
-            SelfUpdateCard();
         }
 
         // ---------------- Graphics card (AMD / NVIDIA builds) ----------------

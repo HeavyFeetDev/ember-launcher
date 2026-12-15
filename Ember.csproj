@@ -9,7 +9,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>Ember</AssemblyName>
     <RootNamespace>Ember</RootNamespace>
-    <Version>1.14.2</Version>
+    <Version>1.15.0</Version>
     <Product>Ember</Product>
     <ApplicationIcon>ember.ico</ApplicationIcon>
   </PropertyGroup>
@@ -17,6 +17,7 @@
   <ItemGroup>
     <Resource Include="ember.ico" />
     <Resource Include="Assets\local-achievements-banner.png" />
+    <Resource Include="Assets\backdrop-smoke.png" />
     <Resource Include="Fonts\*.ttf" />
     <EmbeddedResource Include="catalog\mods.json" LogicalName="catalog.mods.json" />
     <EmbeddedResource Include="LICENSE" LogicalName="LICENSE.txt" />

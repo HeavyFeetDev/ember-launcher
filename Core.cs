@@ -43,7 +43,8 @@ namespace Ember
         public bool DiscordEnabled { get; set; } = true;
         public bool SelfAutoUpdate { get; set; } = true;
         public bool AutoBackupSaves { get; set; } = true;
-        public string Backdrop { get; set; } = "acrylic";   // acrylic | mica | off
+        public string Backdrop { get; set; } = "acrylic";   // acrylic | mica | image | off
+        public string BackdropImage { get; set; }             // with "image": the player's picture (null: Ember's smoke)
         public bool FireEffect { get; set; } = true;
         public List<SessionRec> Sessions { get; set; } = new List<SessionRec>();
         public bool TrayIcon { get; set; } = false;          // off: closing the window quits Ember

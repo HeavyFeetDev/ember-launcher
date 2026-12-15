@@ -44,7 +44,8 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 
 **Built to feel premium**
 - **Key art** in the header: a picture per fork (your own, the fork's README art, or the game's splash from your own game folder — never copied or shipped), with mouse parallax, a slow zoom and a crossfade between builds. The header's colours follow the picture.
-- **Glass**: the art glows, blurred, behind the whole window; translucent cards with a bright top edge and soft shadows, a sliding tab highlight, glass menus and toasts, faint film grain, over Windows' Acrylic or Mica backdrop.
+- **Settings in tabs** (General, Achievements, Hardware, Updates, About) with a search across all of them. **Hardware** checks this PC (graphics card and driver, video memory, Windows, memory, processor, disk space, page file, Bottom-up ASLR, game folder) and says what to fix; **About** has credits, licences and every shortcut.
+- **Glass**: the art glows, blurred, behind the whole window; translucent cards with a bright top edge and soft shadows, a sliding tab highlight, glass menus and toasts, faint film grain, over Windows' Acrylic or Mica backdrop, the built-in **Smoke** picture, or a picture of your own.
 - **Real-time fire**: press on the header to light a flame, hold and drag to carry it; let go and it burns out. Simulated like fire in games (heat that rises and cools into flickering tongues, sparks), drawn as one small image.
 - A splash where the Ember mark ignites, a flare when you press Play, shimmer placeholders while things load, pages that slide in card by card.
 - **Command palette (Ctrl+K)**: play any build, open any tab, jump to any setting by name.
