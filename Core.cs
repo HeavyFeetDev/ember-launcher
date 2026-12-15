@@ -61,6 +61,8 @@ namespace Ember
         public bool Music { get; set; } = false;                             // launcher music (built-in loop)
         public int MusicVolume { get; set; } = 40;
         public string GpuMode { get; set; } = "auto";
+        public bool AchievementsKeyMoved { get; set; }                                 // the open key moved from F7 to Home once (Achievements.FixKey)
+        public string AchievementPhotos { get; set; } = "ask";                       // the map photo pack (~650 MB): ask, on or off
         public bool AchievementsOn { get; set; } = true;                      // Local Achievements by Kindeeer, built in (Settings > Achievements)                         // auto | amd | nvidia: whose builds Discover shows and installs                           // percent                             // the build Play was last pressed for
 
         /// Builds in the order they were last started (the one just started first, even before its session is recorded).

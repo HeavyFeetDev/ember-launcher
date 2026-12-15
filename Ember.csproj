@@ -20,6 +20,8 @@
     <Resource Include="Fonts\*.ttf" />
     <EmbeddedResource Include="catalog\mods.json" LogicalName="catalog.mods.json" />
     <EmbeddedResource Include="LICENSE" LogicalName="LICENSE.txt" />
+    <EmbeddedResource Include="crash-rules.json" LogicalName="crash-rules.json" />
+    <EmbeddedResource Include="achievement-names\*.txt" LogicalName="achievement-names.%(Filename).txt" />
     <EmbeddedResource Include="Sounds\launcher-music.wav" LogicalName="music.wav" />
   </ItemGroup>
 

@@ -80,6 +80,11 @@ namespace Ember
             r[key] = n;
         }
 
+        /// Builds made for NVIDIA cards only (crash-rules.json's nvidiaOnly, which updates from GitHub), with the fork
+        /// made for AMD cards. On AMD they lose the graphics card (device removed, 0x887A0005) once the world draws.
+        public static bool NvidiaOnly(string repo) => repo != null && (CrashRules.NvidiaOnly(repo) || IsNvidiaName(repo) && !IsAmdName(repo));
+        public static string AmdForkOf(string repo) => CrashRules.AmdForkOf(repo);
+
         public static bool IsAmdName(string n) => Regex.IsMatch(n ?? "", @"amd|rdna|radeon", RegexOptions.IgnoreCase);
         public static bool IsNvidiaName(string n) => Regex.IsMatch(n ?? "", @"nvidia|geforce|\brtx\b|cuda|\bnv(?=[-_ ]|ictory)", RegexOptions.IgnoreCase);
         public static bool IsIntelName(string n) => Regex.IsMatch(n ?? "", @"intel|-arc\b|_arc\b", RegexOptions.IgnoreCase);

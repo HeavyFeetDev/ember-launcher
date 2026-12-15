@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "about": "Ember's crash explainer. Ember ships this file and fetches the newest one from this repository at startup, so new causes reach everyone without a new release. Rules are tried in order; the first that matches explains the crash. A rule matches when the exit code is in codes (and the run was no longer than maxSeconds, when set) or a line near the end of the log matches log (a regular expression, case ignored). gpu: only in that graphics card mode (amd or nvidia). nvidiaBuild: only for builds in nvidiaOnly. In text, {build} is the build's name and {alt} its AMD fork's. action: alt (open or get the AMD fork), copy (copies value) or url (opens value, https only).",
+  "nvidiaOnly": {
+    "skuza-oss/vodka": "VGLALALA/vodka-rdna"
+  },
+  "rules": [
+    {
+      "id": "nvidia-build-on-amd",
+      "title": "this build is made for NVIDIA cards",
+      "text": "Your graphics card stopped responding (\"device removed\"). {build} is made for NVIDIA cards, and on AMD cards this is how it usually ends, once the world starts drawing. {alt} is its fork for AMD cards: same game, made to run on yours.",
+      "textNoAlt": "Your graphics card stopped responding (\"device removed\"). {build} is made for NVIDIA cards, and on AMD cards this is how it usually ends, once the world starts drawing. Try a build made for AMD cards from Discover.",
+      "codes": ["0x887A0005", "0x887A0006", "0x887A0007"],
+      "log": "0x887A000[567]|DEVICE_(REMOVED|HUNG|RESET)|device (removed|hung|lost)|GPU device instance has been suspended",
+      "gpu": "amd",
+      "nvidiaBuild": true,
+      "action": "alt"
+    },
+    {
+      "id": "device-removed",
+      "title": "the graphics card stopped responding",
+      "text": "Windows reset the graphics driver while the game ran (\"device removed\"). Usually: settings too heavy for the card (try lower graphics settings, or ray tracing off), an old graphics driver, or a GPU overclock or undervolt. Undo those first, then try again.",
+      "codes": ["0x887A0005", "0x887A0006", "0x887A0007"],
+      "log": "0x887A000[567]|DEVICE_(REMOVED|HUNG|RESET)|device (removed|hung|lost)|GPU device instance has been suspended"
+    },
+    {
+      "id": "bottom-up-aslr-off",
+      "title": "Windows' Bottom-up ASLR is off",
+      "text": "The game stopped at startup (0x80000003). In builds on larp's engine this almost always means Windows' system-wide \"Bottom-up ASLR\" is turned off (often by a tweak tool), so the game can't reserve the memory it needs. Turn it back on: run the command below in PowerShell as administrator, restart Windows, and play again. (Windows Security > App & browser control > Exploit protection > \"Randomize memory allocations\" is the same switch; On by default is right.)",
+      "codes": ["0x80000003"],
+      "maxSeconds": 180,
+      "log": "low 4 GiB.*refused",
+      "action": "copy",
+      "actionLabel": "Copy the command",
+      "value": "Set-ProcessMitigation -System -Enable BottomUp"
+    },
+    {
+      "id": "out-of-memory",
+      "title": "Windows ran out of memory",
+      "text": "The game asked for more memory than Windows had left. Close other big programs (browsers, recorders, other launchers), and let Windows manage the page file (Settings > System > About > Advanced system settings > Performance > Settings > Advanced > Virtual memory: \"Automatically manage\"), on a drive with 40 GB or more free.",
+      "codes": ["0xC0000017", "0xC000012D", "0x8007000E"],
+      "log": "out of memory|E_OUTOFMEMORY|0x8007000E|commitment limit|memory allocation of \\d+ bytes failed"
+    }
+  ]
+}

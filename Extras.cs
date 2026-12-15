@@ -151,42 +151,127 @@ namespace Ember
 
         // ---------------- crash helper ----------------
 
-        /// After a run that ended with an error: what happened, the log lines that matter, and a report zip.
+        /// After a run that ended with an error, on the build's page: one line, and the details in their own window.
         void CrashCard()
         {
             var c = config.LastCrash;
             if (c == null || cur == null || c.ProfileId != cur.Id) return;
-            var log = LogPath;
-            var lines = new List<string>();
+            var why = CrashRules.Match(c.ExitCode, c.Seconds, CrashLog(cur).all, cur.ForkId, Gpu.Nvidia);
+            var actions = new StackPanel { Orientation = Orientation.Horizontal };
+            actions.Children.Add(Btn("Details", () => ShowCrashWindow(c, cur), accent: true, margin: new Thickness(0)));
+            actions.Children.Add(Btn("Dismiss", () => { config.LastCrash = null; SaveConfig(); RenderPage(); }));
+            Page.Children.Add(Banner($"The last run stopped with an error ({ExitText(c.ExitCode)}, {c.When:MMM d, HH:mm})" + (why != null ? $". Likely cause: {why.Title}." : "."), "#FF5A36", actions));
+        }
+
+        static string ExitText(int code) => code < 0 ? $"0x{code:X8}" : code.ToString();
+
+        /// The end of a build's log: every line, and the warnings and errors closest to the end (scrubbed, for showing).
+        (List<string> all, List<string> shown) CrashLog(Profile p)
+        {
+            var all = new List<string>(); var shown = new List<string>();
             try
             {
+                var log = LogPathOf(p);
                 if (log != null && File.Exists(log))
                 {
                     using var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                     fs.Seek(Math.Max(0, fs.Length - 200 * 1024), SeekOrigin.Begin);
-                    var all = new StreamReader(fs).ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToList();
+                    all = new StreamReader(fs).ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToList();
                     var bad = all.Where(l => Regex.IsMatch(l, @"\b(ERROR|WARN|panic|fatal|device (removed|lost|hung)|DXGI_ERROR|exception|crash)", RegexOptions.IgnoreCase) && !l.Contains("refused dll")).ToList();
-                    lines = (bad.Count > 0 ? bad : all).TakeLast(10).Select(l => Regex.Replace(l, @"^\d{4}-\d\d-\d\dT[\d:\.]+Z\s+", "")).Select(Scrub).ToList();
+                    shown = (bad.Count > 0 ? bad : all).TakeLast(10).Select(l => Regex.Replace(l, @"^\d{4}-\d\d-\d\dT[\d:\.]+Z\s+", "")).Select(Scrub).ToList();
                 }
             }
             catch { }
+            return (all, shown);
+        }
+
+        Window crashWindow;
+
+        /// The crash explainer, in its own window: the likely cause in plain words with what to try (crash-rules.json),
+        /// the log lines that matter, and a report zip. Opens by itself when a run ends with an error.
+        void ShowCrashWindow(CrashRec c, Profile p)
+        {
+            if (c == null || p == null) return;
+            try { crashWindow?.Close(); } catch { }
+            var (all, lines) = CrashLog(p);
+            var why = CrashRules.Match(c.ExitCode, c.Seconds, all, p.ForkId, Gpu.Nvidia);
+            Window w = null;
+            void Done(Action then = null) { try { w?.Close(); } catch { } then?.Invoke(); }
 
             var body = new StackPanel();
-            var logBox = new Border
+            var head = new Grid();
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var titles = new StackPanel();
+            titles.Children.Add(new TextBlock { Text = $"THE GAME STOPPED WITH AN ERROR  ·  EXIT {ExitText(c.ExitCode)}", FontSize = 22, FontFamily = (FontFamily)FindResource("TitleFont"), TextWrapping = TextWrapping.Wrap });
+            titles.Children.Add(new TextBlock { Text = $"{Label(p)}  ·  {c.When:ddd MMM d, HH:mm} after {Dur(c.Seconds)}", FontSize = 12, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 2, 0, 0) });
+            head.Children.Add(titles);
+            var x = Btn("✕", () => Done(), margin: new Thickness(12, 0, 0, 0)); x.VerticalAlignment = VerticalAlignment.Top;
+            Grid.SetColumn(x, 1); head.Children.Add(x);
+            body.Children.Add(head);
+
+            var whyBox = new StackPanel();
+            if (why != null)
+            {
+                var alt = Gpu.AmdForkOf(p.ForkId);
+                string text = (alt == null && why.TextNoAlt != null ? why.TextNoAlt : why.Text).Replace("{build}", p.ForkId != null ? ForkName(p.ForkId) : p.Name).Replace("{alt}", alt != null ? ForkName(alt) : "its AMD fork");
+                whyBox.Children.Add(new TextBlock { Text = "Likely cause: " + why.Title, FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                whyBox.Children.Add(new TextBlock { Text = text, FontSize = 12.5, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap });
+                FrameworkElement act = null;
+                if (why.Action == "alt" && alt != null)
+                {
+                    var altProfile = config.Profiles.Where(q => string.Equals(q.ForkId, alt, StringComparison.OrdinalIgnoreCase)).OrderByDescending(q => q.Tag).FirstOrDefault();
+                    act = altProfile != null ? Btn($"Open {ForkName(alt)}", () => Done(() => { Activate(); Select(altProfile); }), accent: true, margin: new Thickness(0))
+                        : Btn($"Get {ForkName(alt)}", () => Done(() => { Activate(); ShowDiscover(alt); }), accent: true, margin: new Thickness(0));
+                }
+                else if (why.Action == "copy" && !string.IsNullOrEmpty(why.Value))
+                    act = Btn(why.ActionLabel ?? "Copy", () => { try { Clipboard.SetText(why.Value); ToastMsg("Copied: " + why.Value); } catch { } }, accent: true, margin: new Thickness(0));
+                else if (why.Action == "url" && Uri.TryCreate(why.Value, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps)
+                    act = Btn(why.ActionLabel ?? "Open the guide", () => OpenUrl(u.ToString()), accent: true, margin: new Thickness(0));
+                if (act != null) { act.Margin = new Thickness(0, 10, 0, 0); act.HorizontalAlignment = HorizontalAlignment.Left; whyBox.Children.Add(act); }
+            }
+            else
+            {
+                whyBox.Children.Add(new TextBlock { Text = "No known cause matched", FontSize = 15, FontWeight = FontWeights.SemiBold });
+                whyBox.Children.Add(new TextBlock { Text = "The lines below are the warnings and errors closest to the end of the log. A report zip has everything the build's developers need.", FontSize = 12.5, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap });
+            }
+            body.Children.Add(new Border { CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0x8A, 0x2B)), BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0x8A, 0x2B)), BorderThickness = new Thickness(1), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 16, 0, 12), Child = whyBox });
+
+            body.Children.Add(new Border
             {
                 CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Color.FromArgb(0x80, 0x08, 0x08, 0x0C)), Padding = new Thickness(14, 10, 14, 10),
                 Child = new TextBlock { Text = lines.Count == 0 ? "The log has no lines to show." : string.Join("\n", lines.Select(l => l.Length > 190 ? l.Substring(0, 190) + "…" : l)), FontFamily = (FontFamily)FindResource("MonoFont"), FontSize = 11.5, Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xB8, 0xB8)), TextWrapping = TextWrapping.Wrap },
-            };
-            body.Children.Add(logBox);
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
-            actions.Children.Add(Btn("Zip logs for a report", () => MakeReport(c), accent: true, margin: new Thickness(0)));
-            if (cur.ForkId != null && IsRepo(cur.ForkId)) { var repo = cur.ForkId; actions.Children.Add(Btn($"Report on {(GitHub.HostName(repo) != "GitHub" ? "their tracker" : "GitHub")}", () => OpenUrl($"{GitHub.Web(repo)}/issues"))); }
-            if (cur.Kind == "larp") actions.Children.Add(Btn("Try without mods", () => StartPlay(clean: true)));
-            actions.Children.Add(Btn("Dismiss", () => { config.LastCrash = null; SaveConfig(); RenderPage(); }));
+            });
+            var actions = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
+            actions.Children.Add(Btn("Zip logs for a report", () => MakeReport(c), accent: why == null, margin: new Thickness(0, 0, 6, 6)));
+            if (p.ForkId != null && IsRepo(p.ForkId)) { var repo = p.ForkId; actions.Children.Add(Btn($"Report on {(GitHub.HostName(repo) != "GitHub" ? "their tracker" : "GitHub")}", () => OpenUrl($"{GitHub.Web(repo)}/issues"), margin: new Thickness(0, 0, 6, 6))); }
+            if (p.Kind == "larp") actions.Children.Add(Btn("Try without mods", () => Done(() => { Activate(); if (cur != p) Select(p); StartPlay(clean: true); }), margin: new Thickness(0, 0, 6, 6)));
+            actions.Children.Add(Btn("Show in Ember", () => Done(() => { Activate(); if (cur != p) Select(p); }), margin: new Thickness(0, 0, 6, 6)));
+            actions.Children.Add(Btn("Dismiss", () => Done(() => { config.LastCrash = null; SaveConfig(); RenderPage(); }), margin: new Thickness(0, 0, 6, 6)));
             body.Children.Add(actions);
-            var card = Card($"The game stopped with an error  ·  exit {c.ExitCode}", $"{c.When:ddd MMM d, HH:mm} after {Dur(c.Seconds)}  ·  {c.Build}. The lines below are the warnings and errors closest to the end of the log.", body);
-            card.BorderBrush = new SolidColorBrush(Color.FromArgb(0x88, 0xFF, 0x5A, 0x36));
-            Page.Children.Add(card);
+            body.Children.Add(new TextBlock { Text = $"Crash causes: {CrashRules.Source} (version {CrashRules.Current.Version}).", FontSize = 10.5, Foreground = (Brush)FindResource("Faint"), Margin = new Thickness(0, 8, 0, 0) });
+
+            var card = new Border
+            {
+                CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1), Child = body, Margin = new Thickness(14), Padding = new Thickness(22, 18, 22, 16),
+                Background = new LinearGradientBrush(Color.FromArgb(0xF8, 0x22, 0x1A, 0x22), Color.FromArgb(0xF6, 0x12, 0x12, 0x19), 90),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0x5A, 0x36)),
+                Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 28, ShadowDepth = 6, Opacity = 0.55, Color = Colors.Black },
+            };
+            System.Windows.Documents.TextElement.SetForeground(card, (Brush)FindResource("Text"));
+            System.Windows.Documents.TextElement.SetFontFamily(card, FontFamily);
+            w = new Window
+            {
+                Width = 720, SizeToContent = SizeToContent.Height, WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent,
+                ResizeMode = ResizeMode.NoResize, ShowInTaskbar = true, Title = "Ember · the game stopped", Content = new Grid { Children = { card } }, Icon = Icon,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen, Topmost = true,
+            };
+            card.MouseLeftButtonDown += (s, e) => { try { w.DragMove(); } catch { } };
+            w.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) Done(); };
+            w.Loaded += (s, e) => { w.Topmost = false; w.Activate(); };
+            w.Closed += (s, e) => { if (crashWindow == w) crashWindow = null; };
+            crashWindow = w;
+            w.Show();
         }
 
         /// The Windows user name never leaves this PC in a report.

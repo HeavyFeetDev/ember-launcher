@@ -75,10 +75,17 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - Restore any backup, import a save zip or folder, or install a community **save pack** (chapter starts, story percentages). Every replace backs up your current saves first and is unpacked safely beside them before swapping.
 
 **Achievements, built in**
-- [Local Achievements](https://github.com/Kindeeer/local-achievements) by **Kindeeer** comes with Ember and is on by default: unlock notices with Xbox, PlayStation or Steam style sounds, the full list on **F7** (or the pad's Xbox / PS button), a 100% checklist and a map of Leonida.
+- [Local Achievements](https://github.com/Kindeeer/local-achievements) by **Kindeeer** comes with Ember and is on by default: unlock notices with Xbox, PlayStation or Steam style sounds, the full list on **Home** (or the pad's Xbox / PS button), a 100% checklist and a map of Leonida.
 - On every build on larp's engine, also with *Play without mods*, with **one progress for all builds**. Kept on your PC only: no account, no network.
-- Ember downloads it from his releases (about 20 MB, then about 650 MB of map photos in the background), checks every file against its SHA-256, resumes broken downloads, and only fetches what changed in an update. Its `LICENSE` ships with it.
+- Ember downloads it from his releases (about 20 MB; the 623 MB of map photos only if you want them: it asks, and Settings > Achievements > Map photos changes it), checks every file against its SHA-256, resumes broken downloads, and only fetches what changed in an update. Its `LICENSE` ships with it.
+- An **Achievements tab** on every build shows what you've unlocked, out of all 55, with points and dates: the same progress whichever build you pick. Trophy badges, or your own pictures (Achievement images, named by number).
+- Its settings are in Ember too (Settings > Achievement settings), with **style presets** (Xbox, PlayStation, Steam, Minimal, Original): the open key and controller buttons, notices, sounds, the list and the checklist, without starting the game. Ember moves the open key from F7 to Home once, because F7 is first-person view in larp-amd.
 - Turn it off in Settings > Achievements, where you can also [support Kindeeer on Ko-fi](https://ko-fi.com/kindeeer).
+
+**When a build crashes**
+- Ember opens a window that says the likely cause in plain words and what to try: the graphics card stopping ("device removed"), a build made for NVIDIA cards on an AMD card (with its AMD fork one click away), Windows' Bottom-up ASLR turned off, or running out of memory. It also has the log lines that matter and a report zip.
+- The causes live in [`crash-rules.json`](crash-rules.json), which Ember fetches at startup, so new ones reach everyone without a new release.
+- In AMD mode, builds made for NVIDIA cards only carry an **NVIDIA BUILD** tag on Discover and a note on their page.
 
 **Mods from PortWatch**
 - The Mods tab browses [PortWatch's mod list](https://portwatch-vi.xyz/mods/) live (other launchers left out): banners, categories, stars and likes, the latest release, and **"Works on <this build>"** from players' reports. Filter, sort by trending, most liked, newest or works here, and search.

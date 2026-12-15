@@ -225,6 +225,8 @@ namespace Ember
                 L($"ACHT supports={Achievements.Supports(prof)} kind={prof.Kind}");
                 Show("before");
                 L("prepare(on): " + (Achievements.Prepare(prof, true) ?? "ok"));
+                L($"valid keys: Home={Achievements.ValidKey("Home")} ctrl+j={Achievements.ValidKey("ctrl+j")} 0x07={Achievements.ValidKey("0x07")} foo={Achievements.ValidKey("foo")}; pads: LB+RB+Down={Achievements.ValidPad("LB+RB+Down")} View+Menu={Achievements.ValidPad("View+Menu")} LB={Achievements.ValidPad("LB")} Q+W={Achievements.ValidPad("Q+W")}");
+                L($"key before: {Achievements.OpenKey()}  fix(first): {Achievements.FixKey(true) ?? "unchanged"}  after: {Achievements.OpenKey()}  again: {Achievements.FixKey(false) ?? "unchanged"}");
                 Show("after Play");
                 var paused = Achievements.PauseMods(prof);
                 L($"clean run paused: {string.Join(", ", paused.Select(IOPath.GetFileName))}");
@@ -302,7 +304,7 @@ namespace Ember
             }
             var i = Array.IndexOf(a, "--tab");
             if (i >= 0 && i + 1 < a.Length)
-                foreach (var rb in new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavStats, NavGallery, NavLog })
+                foreach (var rb in new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavStats, NavAchievements, NavGallery, NavLog })
                     if (string.Equals(PageName(rb), a[i + 1], StringComparison.OrdinalIgnoreCase)) rb.IsChecked = true;
             if (i >= 0 && i + 1 < a.Length && a[i + 1].Equals("Discover", StringComparison.OrdinalIgnoreCase)) ShowDiscover();
             if (i >= 0 && i + 1 < a.Length && a[i + 1].Equals("Settings", StringComparison.OrdinalIgnoreCase)) Settings_Click(null, null);
@@ -323,6 +325,24 @@ namespace Ember
                     for (int k = 0; k < 4; k++) { PadMove("down"); await Task.Delay(60); trail.Add(Name(Keyboard.FocusedElement ?? FocusManager.GetFocusedElement(this))); }
                     string xi; try { xi = XInputGetState(0, out _) == 0 ? "controller 0 connected" : "xinput ok, no controller in slot 0"; } catch (Exception ex) { xi = "xinput failed: " + ex.GetType().Name; }
                     File.WriteAllText(a[j + 1] + ".txt", string.Join(" -> ", trail) + Environment.NewLine + xi);
+                }
+                if (a.Contains("--photos-question"))
+                {
+                    try { await Achievements.EnsureLatest(null, default, false); File.WriteAllText(a[j + 1] + ".txt", $"offered={Achievements.PhotosOffered}"); }
+                    catch (Exception ex) { File.WriteAllText(a[j + 1] + ".txt", ex.ToString()); }
+                    RenderPage(); await Task.Delay(300);
+                }
+                if (a.Contains("--crash-window") && cur != null && config.LastCrash != null)
+                {
+                    ShowCrashWindow(config.LastCrash, cur);
+                    await Task.Delay(400);
+                    crashWindow.UpdateLayout();
+                    var cw = (FrameworkElement)crashWindow.Content;
+                    var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap((int)cw.ActualWidth, (int)cw.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                    rtb.Render(cw);
+                    var enc = new System.Windows.Media.Imaging.PngBitmapEncoder(); enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+                    using (var fs = File.Create(a[j + 1] + ".window.png")) enc.Save(fs);
+                    crashWindow.Close();
                 }
                 if (a.Contains("--viewer") && cur != null) { var sh = Shots(cur); if (sh.Count > 0) OpenViewer(sh, 0); }
                 var pq = Array.IndexOf(a, "--palette");
@@ -410,6 +430,7 @@ namespace Ember
             SetupTray();
             if (!LarpRunning()) { foreach (var r in Store.Installed().Where(r => r.Kind == "larp")) Catalog.ResumeLoaders(r.Dir); ResumeAllMods(); }
             _ = UpdateAchievements(false);
+            _ = CrashRules.Refresh();
             RenderSelfUpdate();
             _ = CheckSelf(true);
             await LoadPortWatch();
@@ -774,6 +795,7 @@ namespace Ember
             {
                 case "Builds": RenderBuilds(); WhatsNewCards(); break;
                 case "Gallery": RenderGallery(); break;
+                case "Achievements": RenderAchievements(); break;
                 case "Graphics": RenderGraphics(); break;
                 case "Runner": RenderRunner(); break;
                 case "Profile": RenderProfile(); break;
@@ -967,6 +989,8 @@ namespace Ember
 
         void RenderBuilds()
         {
+            CrashCard();
+            NvidiaOnlyBanner();
             if (cur.Kind == "custom")
             {
                 var path = new TextBox { Text = cur.Exe, Width = 520 };
@@ -983,7 +1007,6 @@ namespace Ember
             }
 
             var rec = Rec;
-            CrashCard();
             NewerBanner();
             if (cur.Kind == "exe")
             {
@@ -1065,6 +1088,17 @@ namespace Ember
             if (exes.Count == 0) list.Children.Add(new TextBlock { Text = "No larp*.exe in " + bin, Foreground = (Brush)FindResource("Muted") });
             Page.Children.Add(Card("Builds", "The official build of this version and any custom builds you add. Play runs the active one directly.", list, actions));
             SessionsCard();
+        }
+
+        /// In AMD mode, on a build made for NVIDIA cards only: what to expect, and its AMD fork.
+        void NvidiaOnlyBanner()
+        {
+            if (Gpu.Nvidia || cur?.ForkId == null || !Gpu.NvidiaOnly(cur.ForkId)) return;
+            var alt = Gpu.AmdForkOf(cur.ForkId);
+            var altProfile = alt == null ? null : config.Profiles.Where(x => string.Equals(x.ForkId, alt, StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => x.Tag).FirstOrDefault();
+            Page.Children.Add(Banner($"{ForkName(cur.ForkId)} is made for NVIDIA cards. On your AMD card it may crash once the world starts drawing: the graphics card stops responding."
+                + (alt != null ? $" {ForkName(alt)} is its fork for AMD cards." : ""), "#FFB040",
+                alt == null ? null : altProfile != null ? Btn($"Open {ForkName(alt)}", () => Select(altProfile), accent: true) : Btn($"Get {ForkName(alt)}", () => ShowDiscover(alt), accent: true)));
         }
 
         /// A newer release of the selected fork than any installed one.
@@ -1569,6 +1603,7 @@ namespace Ember
 
             GpuCard();
             AchievementsCard();
+            AchievementSettingsCard();
 
             // Discord
             var d = new StackPanel();
@@ -1637,16 +1672,126 @@ namespace Ember
             try
             {
                 if (page == "Settings") RenderPage();
-                var done = await Achievements.EnsureLatest(progress);
-                if (done != null) { ToastMsg(done + " · F7 or the Xbox / PS button in game"); PlaySound("chime"); }
+                // Players who already have the photos (from before they were optional) keep them.
+                if (config.AchievementPhotos == "ask" && Achievements.Pak != null) { config.AchievementPhotos = "on"; SaveConfig(); }
+                var done = await Achievements.EnsureLatest(progress, default, config.AchievementPhotos == "on");
+                if (done != null) { ToastMsg(done + $" · {Achievements.KeyLabel(Achievements.OpenKey())} or the Xbox / PS button in game"); PlaySound("chime"); }
                 else if (manual) ToastMsg("Achievements are up to date");
             }
             catch (Exception ex) { if (manual || Achievements.Installed() == null) ToastMsg(ex.Message, false); }
-            finally { if (page == "Settings") RenderPage(); }
+            finally { if (page == "Settings" || page == "Achievements") RenderPage(); }
+        }
+
+        bool photosNotNow;
+
+        /// The once-only question about the map photos, while it is open: in Settings and on the Achievements tab.
+        void PhotosQuestion()
+        {
+            if (!config.AchievementsOn || config.AchievementPhotos != "ask" || photosNotNow || Achievements.Installed() == null || Achievements.PhotosOffered is not long size) return;
+            var acts = new StackPanel { Orientation = Orientation.Horizontal };
+            acts.Children.Add(Btn("Download", async () => { config.AchievementPhotos = "on"; SaveConfig(); RenderPage(); await UpdateAchievements(true); }, accent: true, margin: new Thickness(0)));
+            acts.Children.Add(Btn("Not now", () => { photosNotNow = true; RenderPage(); }));
+            acts.Children.Add(Btn("No thanks", () => { config.AchievementPhotos = "off"; SaveConfig(); ToastMsg("No map photos. Settings > Achievements turns them on any time."); RenderPage(); }));
+            Page.Children.Add(Banner($"Achievements: download the map photos too? {size / 1048576.0:0} MB of photos of places for the mod's map of Leonida. Everything works without them; only the place photos are missing.", "#2EC5FF", acts));
+        }
+
+        /// Local Achievements' own settings (what its in-game gear changes), here too: each change writes that one line
+        /// of its settings file, and the game reads them when it starts.
+        void AchievementSettingsCard()
+        {
+            if (!config.AchievementsOn || Achievements.Installed() == null) return;
+            var s = Achievements.ReadSettings();
+            string Get(string k, string def) => s.TryGetValue(k, out var v) && v.Length > 0 ? v : def;
+            var box = new StackPanel();
+            void Set(string k, string v)
+            {
+                var err = Achievements.WriteSetting(k, v);
+                ToastMsg(err == null ? (LarpRunning() ? "Saved: it applies the next time the game starts" : "Saved") : "Not saved: " + err, err == null);
+                RenderPage();
+            }
+            void Head(string t) => box.Children.Add(new TextBlock { Text = t.ToUpperInvariant(), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Faint"), Margin = new Thickness(0, box.Children.Count == 0 ? 2 : 18, 0, 2) });
+            void Pick(string title, string desc, string k, string def, IEnumerable<string> values, bool editable = false, Func<string, bool> ok = null, string bad = null)
+                => box.Children.Add(Row(title, desc, Combo(values, Get(k, def), editable, v =>
+                {
+                    if (ok != null && !ok(v)) { ToastMsg(bad ?? "Not a value it understands", false); RenderPage(); return; }
+                    Set(k, v);
+                }), k));
+            void Toggle(string title, string desc, string k, bool def)
+            {
+                var cb = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = Get(k, def ? "on" : "off").Equals("on", StringComparison.OrdinalIgnoreCase) };
+                cb.Click += (o, e) => Set(k, cb.IsChecked == true ? "on" : "off");
+                box.Children.Add(Row(title, desc, cb, k));
+            }
+            IEnumerable<string> Range(int from, int to, int step) { for (int i = from; i <= to; i += step) yield return i.ToString(); }
+
+            // Presets: how a console's or Steam's own notices look and sound, in one click (the rows below fine-tune).
+            var presets = new (string name, (string k, string v)[] set)[]
+            {
+                ("Xbox", new[] { ("popup_theme", "xbox"), ("sound_style", "xbox"), ("accent", "#107C10"), ("popup_position", "bottom"), ("popup_seconds", "6") }),
+                ("PlayStation", new[] { ("popup_theme", "playstation"), ("sound_style", "ps5"), ("accent", "#0070D1"), ("popup_position", "top-right"), ("popup_seconds", "5") }),
+                ("Steam", new[] { ("popup_theme", "minimal"), ("sound_style", "steam"), ("accent", "#66C0F4"), ("popup_position", "bottom-right"), ("popup_seconds", "6") }),
+                ("Minimal", new[] { ("popup_theme", "glass"), ("sound_style", "chime"), ("accent", "#E6E6E6"), ("popup_position", "top-right"), ("popup_seconds", "4") }),
+                ("Original", new[] { ("popup_theme", "own"), ("sound_style", "chime"), ("accent", "#6BBF3A"), ("popup_position", "top"), ("popup_seconds", "6") }),
+            };
+            var defaults = new Dictionary<string, string> { ["popup_theme"] = "own", ["sound_style"] = "chime", ["accent"] = "#6BBF3A", ["popup_position"] = "top", ["popup_seconds"] = "6" };
+            string Now(string k) => Get(k, defaults[k]);
+            var presetRow = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+            foreach (var (name, set) in presets)
+            {
+                bool isNow = set.All(p => string.Equals(Now(p.k), p.v, StringComparison.OrdinalIgnoreCase));
+                presetRow.Children.Add(Btn(isNow ? "✓ " + name : name, () =>
+                {
+                    var err = set.Select(p => Achievements.WriteSetting(p.k, p.v)).FirstOrDefault(e => e != null);
+                    ToastMsg(err == null ? $"{name} style: notices, sound, colour and place set" + (LarpRunning() ? " (the next time the game starts)" : "") : "Not saved: " + err, err == null);
+                    RenderPage();
+                }, accent: isNow, margin: new Thickness(6, 3, 0, 3)));
+            }
+            Head("Style presets");
+            box.Children.Add(Row("Look and sound", "Notices styled like a console's or Steam's own: their look, sound, colour and place on screen. Fine-tune any of it below.", presetRow));
+
+            Head("Controls");
+            var key = Get("key", "F7");
+            Pick("Open key", "The key that opens the list (Ctrl+, Shift+ or Alt+ in front work too; off: none)."
+                + (key.Equals("F7", StringComparison.OrdinalIgnoreCase) || key.Equals("0x76", StringComparison.OrdinalIgnoreCase) ? " F7 is first-person view in larp-amd: the list would flash and close there." : ""),
+                "key", "F7", new[] { "HOME", "END", "INSERT", "PAGEUP", "PAGEDOWN", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "off" },
+                editable: true, ok: v => Achievements.ValidKey(v), bad: "Not a key it knows: try Home, F4, Ctrl+J or a letter");
+            Pick("Controller", "What opens the list on a controller: its own button (Xbox / PS), off, or 2-3 buttons held together. Windows opens the Game Bar on the Xbox button unless that's off in Windows Settings > Gaming.",
+                "pad_button", "on", new[] { "on", "off", "LB+RB+Down", "LB+RB+Up", "LB+RB+Left", "LB+RB+Right", "LB+RB+Y", "View+Menu" },
+                editable: true, ok: Achievements.ValidPad, bad: "Use on, off, or 2-3 buttons such as LB+RB+Down");
+            Pick("Show hidden achievements key", "On the list, a key that shows or hides the hidden ones (off: none).", "reveal_key", "off",
+                new[] { "off", "TAB", "INSERT", "DELETE", "F1", "F2", "F3", "F4" }, editable: true, ok: v => Achievements.ValidKey(v), bad: "Not a key it knows");
+
+            Head("Notices");
+            Toggle("Unlock notices", "A notice when an achievement unlocks.", "popup", true);
+            Toggle("Sound", "A sound with the notice.", "sound", true);
+            Pick("Sound style", "Chime is its own; Xbox's go by the points; PS5 has its own for the platinum.", "sound_style", "chime", new[] { "chime", "xbox", "ps4", "ps5", "steam", "steam2" });
+            Pick("Volume", "Percent.", "volume", "100", Range(10, 100, 10));
+            Pick("Notice style", "own, xbox (a round badge in a pill), playstation (a cup by grade), minimal (two lines) or glass (a progress ring). custom is set on the list's gear.", "popup_theme", "own", new[] { "own", "xbox", "playstation", "minimal", "glass", "custom" });
+            Pick("Where notices show", null, "popup_position", "top", new[] { "top", "top-right", "bottom-right", "top-left", "bottom-left", "bottom" });
+            Pick("Seconds on screen", null, "popup_seconds", "6", Range(2, 15, 1));
+            Pick("Accent colour", "The notices' and the list's colour, as #RRGGBB.", "accent", "#6BBF3A", new[] { "#6BBF3A", "#107C10", "#0070D1", "#FF2E63", "#FF8A2B", "#B84DFF", "#E6E6E6" },
+                editable: true, ok: v => System.Text.RegularExpressions.Regex.IsMatch(v, "^#[0-9A-Fa-f]{6}$"), bad: "Use a colour like #6BBF3A");
+
+            Head("The list");
+            Pick("Language", "auto: the game's; windows: Windows'.", "language", "auto", new[] { "auto", "windows", "en", "pl", "de", "fr", "it", "es", "pt", "ru", "ja", "ko", "zh-hans", "zh-hant", "tr" });
+            Pick("Size", "Percent.", "list_scale", "100", Range(70, 130, 10));
+            Pick("Side", null, "list_side", "middle", new[] { "middle", "left", "right" });
+            Pick("Opacity", "Percent.", "list_opacity", "100", Range(50, 100, 10));
+            Toggle("Pause the game", "The game stands still, blurred, while the list shows.", "pause_game", true);
+
+            Head("Checklist");
+            Pick("Counts from", "auto: the running game, each time the list opens; button: only when asked; manual: only your ticks.", "checklist", "auto", new[] { "auto", "button", "manual" });
+            Toggle("Hide mission names", "No spoilers: a mission's name shows once the one before is ticked.", "hide_missions", true);
+            Toggle("Welcome window", "Show the welcome window (the tutorial) at the next start.", "tutorial", true);
+
+            var acts = new StackPanel { Orientation = Orientation.Horizontal };
+            acts.Children.Add(Btn("Open the settings file", () => { var f = IOPath.Combine(Achievements.SharedHome, "local_achievements.txt"); if (File.Exists(f)) OpenUrl(f); else ToastMsg("It's made at the first game start", false); }, margin: new Thickness(0)));
+            Page.Children.Add(Card("Achievement settings", (LarpRunning() ? "The game is running: changes apply the next time it starts. " : "The same settings as the list's gear in game; they apply the next time the game starts. ") + "Shared by every build.", box, acts));
         }
 
         void AchievementsCard()
         {
+            PhotosQuestion();
             var box = new StackPanel();
             try
             {
@@ -1667,17 +1812,26 @@ namespace Ember
                 if (config.AchievementsOn) await UpdateAchievements(false);
             };
             box.Children.Add(Row("Achievements in every game",
-                "Unlock notices, the list on F7 or the Xbox / PS button, a 100% checklist and a map. On in every larp build, even with Play without mods. One progress for all builds, on this PC only.", on));
+                $"Unlock notices, the list on {Achievements.KeyLabel(Achievements.OpenKey())} or the Xbox / PS button, a 100% checklist and a map. On in every larp build, even with Play without mods. One progress for all builds, on this PC only.", on));
             var have = Achievements.Installed();
             string state = Achievements.Busy ? (Achievements.Status ?? "Checking…")
-                : have != null ? $"{have.Value.tag} installed · " + (Achievements.Pak != null ? "map photos included" : "map photos not downloaded yet (about 650 MB, in the background)") + " · checked at every start"
-                : config.AchievementsOn ? "Not downloaded yet: about 20 MB, then about 650 MB of map photos in the background" : "Off";
+                : have != null ? $"{have.Value.tag} installed · " + (Achievements.Pak != null ? "map photos included" : config.AchievementPhotos == "on" ? "map photos downloading" : "no map photos") + " · checked at every start"
+                : config.AchievementsOn ? "Not downloaded yet: about 20 MB (the map photos are optional)" : "Off";
             var acts = new StackPanel { Orientation = Orientation.Horizontal };
             var check = Btn(Achievements.Busy ? "Downloading…" : have == null ? "Download now" : "Check for updates", async () => await UpdateAchievements(true), margin: new Thickness(0));
             check.IsEnabled = config.AchievementsOn && !Achievements.Busy;
             acts.Children.Add(check);
             acts.Children.Add(Btn("Progress folder", () => { Directory.CreateDirectory(Achievements.SharedHome); OpenFolder(Achievements.SharedHome); }));
             box.Children.Add(Row("Status", state, acts));
+            var photos = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = config.AchievementPhotos == "on", IsEnabled = config.AchievementsOn && !Achievements.Busy };
+            photos.Click += async (s, e) =>
+            {
+                if (photos.IsChecked == true) { config.AchievementPhotos = "on"; SaveConfig(); RenderPage(); await UpdateAchievements(true); }
+                else { config.AchievementPhotos = "off"; SaveConfig(); Achievements.RemovePhotos(); ToastMsg("Map photos removed; each build's copy goes at its next Play"); RenderPage(); }
+            };
+            box.Children.Add(Row("Map photos", Achievements.Pak != null
+                ? "Photos of places for the mod's map of Leonida (about 650 MB), updated only when Kindeeer changes them. Off removes them."
+                : "Optional: photos of places for the mod's map of Leonida (about 650 MB). Without them everything works; only the place photos are missing.", photos));
             var credit = new StackPanel { Orientation = Orientation.Horizontal };
             credit.Children.Add(Btn("Support the creator", () => OpenUrl(Achievements.Support), accent: true, margin: new Thickness(0)));
             credit.Children.Add(Btn("Source on GitHub", () => OpenUrl(Achievements.Source)));
@@ -2140,7 +2294,7 @@ namespace Ember
         void LeaveDiscover()
         {
             if (page != "Discover" && page != "Settings") return;
-            var rb = new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavStats, NavGallery, NavLog }.FirstOrDefault(r => r.IsChecked == true) ?? NavBuilds;
+            var rb = new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavStats, NavAchievements, NavGallery, NavLog }.FirstOrDefault(r => r.IsChecked == true) ?? NavBuilds;
             page = PageName(rb);
         }
 
@@ -2218,6 +2372,7 @@ namespace Ember
                 chips.Children.Add(Pill($"{Gpu.Label} · {b.GpuReports} REPORTS", Gpu.Nvidia ? "#76B900" : "#FF2E63"));
                 foreach (var o in b.Oses) chips.Children.Add(Pill(o.ToUpperInvariant(), "#C9C9D6"));
                 if (b.Reached != null) chips.Children.Add(Pill(b.Reached.ToUpperInvariant(), "#B84DFF", "Furthest stage reached in reports"));
+                if (!Gpu.Nvidia && Gpu.NvidiaOnly(repo)) chips.Children.Add(Pill("NVIDIA BUILD", "#FFB040", "Made for NVIDIA cards: may crash on AMD"));
                 mid.Children.Add(chips);
                 var fill = b.Score >= 85 ? (Brush)FindResource("AccentGrad") : new SolidColorBrush(b.Score >= 60 ? Color.FromRgb(0xB8, 0x4D, 0xFF) : Color.FromRgb(0x5C, 0x5C, 0x70));
                 var (bar, _) = Bar(b.Score < 0 ? 0 : b.Score / 100.0, fill, 7);
@@ -2233,6 +2388,8 @@ namespace Ember
                 mid.Children.Add(new TextBlock { Text = string.Join("   ·   ", stats), FontSize = 12, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 9, 0, 0), TextWrapping = TextWrapping.Wrap });
             }
             else mid.Children.Add(new TextBlock { Text = "Not on the PortWatch board right now.", FontSize = 12, Foreground = (Brush)FindResource("Faint"), Margin = new Thickness(0, 8, 0, 0) });
+            if (!Gpu.Nvidia && Gpu.NvidiaOnly(repo))
+                mid.Children.Add(new TextBlock { Text = "Made for NVIDIA cards: on AMD it may crash once the world starts drawing (the graphics card stops responding)." + (Gpu.AmdForkOf(repo) is { } alt ? $" For AMD, {ForkName(alt)} is its AMD fork." : ""), FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x40)), Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap });
             Grid.SetColumn(mid, 1);
             g.Children.Add(mid);
 
@@ -2542,6 +2699,12 @@ namespace Ember
 
                 var achNote = Achievements.Prepare(cur, config.AchievementsOn);
                 if (achNote != null) notes.Add(achNote);
+                if (config.AchievementsOn && Achievements.Supports(cur) && Achievements.Installed() != null)
+                {
+                    var keyNote = Achievements.FixKey(!config.AchievementsKeyMoved);
+                    if (!config.AchievementsKeyMoved) { config.AchievementsKeyMoved = true; SaveConfig(); }
+                    if (keyNote != null) notes.Add(keyNote);
+                }
                 ApplyCleanRun(psi);
                 if (playClean && cur.Kind == "larp") Catalog.PauseLoaders(cur.RunnerDir);
                 if (playClean && Achievements.Supports(cur)) notes.Add(config.AchievementsOn && Achievements.Installed() != null
@@ -2591,6 +2754,11 @@ namespace Ember
             if (ran_ != null && code != 0 && !stoppedByUser)
                 config.LastCrash = new CrashRec { ProfileId = ran_.Id, ExitCode = code, When = DateTime.Now, Seconds = ran.TotalSeconds, Build = ran_.Kind == "larp" ? BuildInfo.Label(ran_.Exe, ran_.RunnerDir) : IOPath.GetFileName(ran_.Exe) };
             else if (ran_ != null && code == 0 && config.LastCrash?.ProfileId == ran_.Id) config.LastCrash = null;
+            if (ran_ != null && code != 0 && !stoppedByUser && config.LastCrash?.ProfileId == ran_.Id)
+            {
+                var crash = config.LastCrash;
+                Dispatcher.BeginInvoke(new Action(() => ShowCrashWindow(crash, ran_)), System.Windows.Threading.DispatcherPriority.Background);
+            }
             stoppedByUser = false;
             foreach (var r in Store.Installed().Where(r => r.Kind == "larp")) Catalog.ResumeLoaders(r.Dir);
             ResumeAllMods();

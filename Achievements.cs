@@ -67,20 +67,37 @@ namespace Ember
         /// local-achievements\pak\ across updates until the release's pack changes. The mod works without it.
         public const string PakName = "local_achievements.pak";
         static string PakDir => Path.Combine(Root, "pak");
+        /// Map photos turned off: the pack goes from Ember (each build's copy at its next Play).
+        public static void RemovePhotos()
+        {
+            try { if (File.Exists(Path.Combine(PakDir, PakName))) File.Delete(Path.Combine(PakDir, PakName)); if (File.Exists(PakShaFile)) File.Delete(PakShaFile); } catch { }
+        }
+
         public static string Pak => File.Exists(Path.Combine(PakDir, PakName)) ? Path.Combine(PakDir, PakName) : null;
         static string PakShaFile => Path.Combine(PakDir, "sha256.txt");
 
         /// Brings both parts up to the newest release, each only when it changed: the mod's zip (about 20 MB, the DLL
         /// and its licences) by the release's tag, the photo pack by its SHA-256. Every download is checked against
         /// the release's SHA-256 and can resume where it stopped. Returns what happened, or null when nothing was to do.
-        public static async Task<string> EnsureLatest(IProgress<string> progress, CancellationToken ct = default)
+        /// The photo pack on the newest release when Ember didn't fetch it (map photos not wanted, or not decided yet):
+        /// its size in bytes, for the question. Null when there is none, or when it is here.
+        public static long? PhotosOffered { get; private set; }
+        static string PhotosSizeFile => Path.Combine(Root, "photos-size.txt");
+
+        public static async Task<string> EnsureLatest(IProgress<string> progress, CancellationToken ct = default, bool photos = true)
         {
             if (Busy) return null;
             Busy = true;
             var done = new List<string>();
             try
             {
-                var rels = await GitHub.Releases(Repo);
+                List<ReleaseInfo> rels;
+                try { rels = await GitHub.Releases(Repo); }
+                catch
+                {   // GitHub refused (its hourly limit, offline): the question about the photos still shows, from the size kept last time.
+                    if (!photos && Pak == null && File.Exists(PhotosSizeFile) && long.TryParse(File.ReadAllText(PhotosSizeFile).Trim(), out long kept)) PhotosOffered = kept;
+                    throw;
+                }
                 var rel = rels.FirstOrDefault(r => !r.Pre && r.Assets.Any(IsPackage));
                 if (rel == null) return null;
                 await GitHub.FillSums(rel);
@@ -123,9 +140,11 @@ namespace Ember
                     done.Add(have == null ? $"Achievements {rel.Tag} installed" : $"Achievements updated to {rel.Tag}");
                 }
 
-                // 2. The photo pack, only when the release's differs from ours.
+                // 2. The photo pack (map photos, about 650 MB), only when wanted, and only when the release's differs from ours.
                 var pakAsset = rel.Assets.FirstOrDefault(IsPak);
-                if (pakAsset?.Sha256 != null)
+                PhotosOffered = pakAsset != null && !photos && Pak == null ? pakAsset.Size : null;
+                if (pakAsset != null) try { File.WriteAllText(PhotosSizeFile, pakAsset.Size.ToString()); } catch { }
+                if (pakAsset?.Sha256 != null && photos)
                 {
                     var ours = File.Exists(PakShaFile) && Pak != null ? File.ReadAllText(PakShaFile).Trim() : null;
                     if (!string.Equals(ours, pakAsset.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -214,7 +233,7 @@ namespace Ember
                     if (File.Exists(target) && have != null && SameFile(target, have.Value.dll)) { File.Delete(target); if (File.Exists(target + ".ember")) File.Delete(target + ".ember"); }
                     else if (File.Exists(target) && File.Exists(target + ".ember")) { File.Delete(target); File.Delete(target + ".ember"); }
                     var oldPak = Path.Combine(dir, PakName);
-                    if (!on && File.Exists(oldPak) && Pak != null && SameFile(oldPak, Pak)) File.Delete(oldPak);
+                    if (!on && File.Exists(oldPak) && (Pak != null && SameFile(oldPak, Pak) || File.Exists(oldPak + ".ember"))) { File.Delete(oldPak); if (File.Exists(oldPak + ".ember")) File.Delete(oldPak + ".ember"); }
                     var oldLic = Path.Combine(dir, "local_achievements.LICENSE.txt");
                     if (!on && File.Exists(oldLic) && !File.Exists(target)) File.Delete(oldLic);
                     return on ? "Achievements: still downloading, so this run starts without them." : null;
@@ -239,10 +258,175 @@ namespace Ember
                     if (File.Exists(pakTarget)) File.Delete(pakTarget);
                     if (!CreateHardLink(pakTarget, pak, IntPtr.Zero)) File.Copy(pak, pakTarget, true);
                 }
+                if (pak != null && File.Exists(pakTarget) && !File.Exists(pakTarget + ".ember") && SameFile(pakTarget, pak))
+                    File.WriteAllText(pakTarget + ".ember", "Placed by Ember: Local Achievements' map photos. Settings > Achievements > Map photos turns them off.");
+                else if (pak == null && File.Exists(pakTarget) && File.Exists(pakTarget + ".ember"))
+                {   // Map photos turned off: Ember's copy goes (one the player put there has no marker and stays).
+                    File.Delete(pakTarget); File.Delete(pakTarget + ".ember");
+                }
                 LinkHome(dir);
                 return null;
             }
             catch (Exception ex) { return "Achievements: could not be set up for this build (" + ex.Message + ")."; }
+        }
+
+        const string SettingsFile = "local_achievements.txt", SettingsPart = "[[achievements.ini]]";
+        static string SettingsPath => Path.Combine(SharedHome, SettingsFile);
+
+        /// The key that opens the list, as its settings say it ("F7", the mod's default, when they don't).
+        public static string OpenKey()
+        {
+            try
+            {
+                if (!File.Exists(SettingsPath)) return "F7";
+                var v = KeyLine(File.ReadAllLines(SettingsPath)).value;
+                return string.IsNullOrWhiteSpace(v) ? "F7" : v.Equals("none", StringComparison.OrdinalIgnoreCase) || v.Equals("off", StringComparison.OrdinalIgnoreCase) ? "off" : v.ToUpperInvariant() == "0X76" ? "F7" : v.ToUpperInvariant() == "0X24" ? "HOME" : v;
+            }
+            catch { return "F7"; }
+        }
+
+        /// Its settings (the [[achievements.ini]] part of local_achievements.txt), name → value; empty before its first start.
+        public static Dictionary<string, string> ReadSettings()
+        {
+            var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (!File.Exists(SettingsPath)) return d;
+                bool inPart = false;
+                foreach (var line in File.ReadAllLines(SettingsPath))
+                {
+                    var t = line.Trim();
+                    if (t.StartsWith("[[")) { if (inPart) break; inPart = t.Equals(SettingsPart, StringComparison.OrdinalIgnoreCase); continue; }
+                    if (!inPart || t.Length == 0 || t.StartsWith(";") || t.StartsWith("#")) continue;
+                    int eq = t.IndexOf('=');
+                    if (eq > 0) d[t.Substring(0, eq).Trim()] = t.Substring(eq + 1).Split(';')[0].Trim();
+                }
+            }
+            catch { }
+            return d;
+        }
+
+        /// Sets one of its settings, changing only that line (added at the end of the part when it isn't there; the
+        /// file made when it doesn't exist yet). The mod reads its settings when the game starts. Null when done.
+        public static string WriteSetting(string name, string value)
+        {
+            try
+            {
+                Directory.CreateDirectory(SharedHome);
+                if (!File.Exists(SettingsPath))
+                    File.WriteAllText(SettingsPath, "; Local Achievements: your progress, settings and ticks, kept on this PC only.\r\n; Delete this file to start anew.\r\n\r\n" + SettingsPart + "\r\n", new System.Text.UTF8Encoding(false));
+                var text = File.ReadAllText(SettingsPath);
+                var nl = text.Contains("\r\n") ? "\r\n" : "\n";
+                var lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None).ToList();
+                int part = -1, end = lines.Count, at = -1;
+                for (int i = 0; i < lines.Count; i++)
+                {
+                    var t = lines[i].Trim();
+                    if (t.StartsWith("[[")) { if (part >= 0) { end = i; break; } if (t.Equals(SettingsPart, StringComparison.OrdinalIgnoreCase)) part = i; continue; }
+                    if (part < 0 || t.StartsWith(";") || t.StartsWith("#")) continue;
+                    int eq = t.IndexOf('=');
+                    if (eq > 0 && t.Substring(0, eq).Trim().Equals(name, StringComparison.OrdinalIgnoreCase)) at = i;
+                }
+                var newLine = $"{name} = {value}";
+                if (at >= 0) lines[at] = newLine;
+                else if (part >= 0) { int ins = end; while (ins > part + 1 && lines[ins - 1].Trim().Length == 0) ins--; lines.Insert(ins, newLine); }
+                else { if (lines.Count > 0 && lines[^1].Length > 0) lines.Add(""); lines.Add(SettingsPart); lines.Add(newLine); }
+                File.WriteAllText(SettingsPath + ".part", string.Join(nl, lines), new System.Text.UTF8Encoding(false));
+                File.Move(SettingsPath + ".part", SettingsPath, true);
+                return null;
+            }
+            catch (Exception ex) { return ex.Message; }
+        }
+
+        static readonly HashSet<string> KeyNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "BACKSPACE", "BACK", "TAB", "ENTER", "RETURN", "SHIFT", "LSHIFT", "RSHIFT", "CTRL", "CONTROL", "LCTRL", "RCTRL", "ALT", "MENU", "LALT", "RALT",
+            "CAPSLOCK", "CAPS", "ESC", "ESCAPE", "SPACE", "SPACEBAR", "PAGEUP", "PGUP", "PAGEDOWN", "PGDN", "END", "HOME", "LEFT", "UP", "RIGHT", "DOWN",
+            "INSERT", "INS", "DELETE", "DEL", "NUM0", "NUM1", "NUM2", "NUM3", "NUM4", "NUM5", "NUM6", "NUM7", "NUM8", "NUM9",
+            "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+            "SEMICOLON", "EQUALS", "PLUS", "COMMA", "MINUS", "PERIOD", "DOT", "SLASH", "GRAVE", "TILDE", "LBRACKET", "BACKSLASH", "RBRACKET", "QUOTE",
+        };
+
+        /// Whether the mod understands a key setting: off, or Ctrl/Shift/Alt+ a key it knows by name, a letter or digit,
+        /// or a key code from 0x08 up (below that: mouse buttons or nothing).
+        public static bool ValidKey(string v, bool allowOff = true)
+        {
+            v = (v ?? "").Trim();
+            if (v.Length == 0) return false;
+            if (v.Equals("off", StringComparison.OrdinalIgnoreCase) || v.Equals("none", StringComparison.OrdinalIgnoreCase)) return allowOff;
+            var parts = v.Split('+').Select(p => p.Trim()).ToList();
+            var key = parts[^1];
+            if (parts.Take(parts.Count - 1).Any(m => !new[] { "ctrl", "control", "shift", "alt" }.Contains(m.ToLowerInvariant()))) return false;
+            if (key.Length == 1) return char.IsAsciiLetterOrDigit(key[0]);
+            if (key.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                return int.TryParse(key.Substring(2), System.Globalization.NumberStyles.HexNumber, null, out int vk) && vk >= 8 && vk < 255;
+            return KeyNames.Contains(key);
+        }
+
+        static readonly string[] PadNames = { "LB", "L1", "RB", "R1", "LT", "L2", "RT", "R2", "A", "Cross", "B", "Circle", "X", "Square", "Y", "Triangle",
+            "Up", "DpadUp", "Down", "DpadDown", "Left", "DpadLeft", "Right", "DpadRight", "LS", "L3", "RS", "R3", "Start", "Menu", "Options", "Back", "View", "Share", "Create" };
+
+        /// Whether the mod understands a pad_button setting: on, off, or 2-3 buttons it knows held together.
+        public static bool ValidPad(string v)
+        {
+            v = (v ?? "").Trim();
+            if (v.Equals("on", StringComparison.OrdinalIgnoreCase) || v.Equals("off", StringComparison.OrdinalIgnoreCase)) return true;
+            var parts = v.Split('+').Select(p => p.Trim()).ToList();
+            return parts.Count is 2 or 3 && parts.All(p => PadNames.Contains(p, StringComparer.OrdinalIgnoreCase));
+        }
+
+        /// A key as the settings spell it, for people: HOME → Home, CTRL+F7 → Ctrl+F7, F7 stays.
+        public static string KeyLabel(string k) => string.Join("+", (k ?? "").Split('+').Select(s => s.Trim()).Select(s =>
+            s.Length > 1 && !(s[0] == 'F' || s[0] == 'f') || s.Length > 3 ? char.ToUpperInvariant(s[0]) + s.Substring(1).ToLowerInvariant() : s.ToUpperInvariant()));
+
+        /// The key = line of the settings part: its index (-1: none), the part's header (-1: no part), and its value.
+        static (int line, int part, string value) KeyLine(string[] lines)
+        {
+            int part = -1;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var t = lines[i].Trim();
+                if (t.StartsWith("[[")) { if (part >= 0) break; if (t.Equals(SettingsPart, StringComparison.OrdinalIgnoreCase)) part = i; continue; }
+                if (part < 0 || t.StartsWith(";") || t.StartsWith("#")) continue;
+                int eq = t.IndexOf('=');
+                if (eq > 0 && t.Substring(0, eq).Trim().Equals("key", StringComparison.OrdinalIgnoreCase))
+                    return (i, part, t.Substring(eq + 1).Split(';')[0].Trim());
+            }
+            return (-1, part, null);
+        }
+
+        /// F7, the mod's default, is first-person view in larp-amd (and frame capture in some builds), so the list
+        /// opens and the game takes the key back: it flashes and goes. Ember moves the key to Home once (firstTime);
+        /// a key that is no key (0x00-0x07: mouse buttons or nothing) or can't be read is moved every time. A key the
+        /// player chose after that, F7 too, stays. Returns a note for the play log, or null.
+        public static string FixKey(bool firstTime)
+        {
+            try
+            {
+                Directory.CreateDirectory(SharedHome);
+                if (!File.Exists(SettingsPath))
+                {
+                    // Before its first start: the mod fills in every other setting with its defaults.
+                    File.WriteAllText(SettingsPath, "; Local Achievements: your progress, settings and ticks, kept on this PC only.\r\n; Delete this file to start anew.\r\n\r\n"
+                        + SettingsPart + "\r\n; Set by Ember: F7 is first-person view in some builds. Change it here or on the page's gear.\r\nkey = HOME\r\n", new System.Text.UTF8Encoding(false));
+                    return "Achievements: the list opens with Home.";
+                }
+                var text = File.ReadAllText(SettingsPath);
+                var nl = text.Contains("\r\n") ? "\r\n" : "\n";
+                var lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None).ToList();
+                var (at, part, v) = KeyLine(lines.ToArray());
+                bool f7 = v == null || v.Equals("F7", StringComparison.OrdinalIgnoreCase) || v.Equals("0x76", StringComparison.OrdinalIgnoreCase);
+                bool noKey = v != null && (v.Length == 0 || v.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                    && (!int.TryParse(v.Substring(2), System.Globalization.NumberStyles.HexNumber, null, out int vk) || vk < 8 || vk > 254));
+                if (!(noKey || firstTime && f7)) return null;
+                if (at >= 0) lines[at] = "key = HOME";
+                else if (part >= 0) lines.Insert(part + 1, "key = HOME");
+                else { if (lines.Count > 0 && lines[^1].Length > 0) lines.Add(""); lines.Add(SettingsPart); lines.Add("key = HOME"); }
+                File.Copy(SettingsPath, SettingsPath + ".before-ember", true);
+                File.WriteAllText(SettingsPath, string.Join(nl, lines), new System.Text.UTF8Encoding(false));
+                return noKey ? $"Achievements: the open key ({v}) was no key; it is Home now." : "Achievements: the list opens with Home now (F7 is first-person view in some builds).";
+            }
+            catch (Exception ex) { return "Achievements: the open key was not changed (" + ex.Message + ")."; }
         }
 
         /// mods\Local-interactives → the shared folder. A real folder there (progress from before) is merged in
