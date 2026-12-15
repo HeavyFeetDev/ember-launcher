@@ -583,10 +583,13 @@ namespace Ember
         public double GpuFps => Gpu.Nvidia ? NvFps : AmdFps;
         /// Whether Discover lists it in this mode. AMD: named for AMD, or run on AMD cards and not named for
         /// NVIDIA. NVIDIA: not named for AMD, and run on NVIDIA cards (or on no AMD card yet).
+        /// Builds Ember no longer lists on Discover (installed copies keep working and keep their stats).
+        static readonly HashSet<string> Delisted = new(StringComparer.OrdinalIgnoreCase) { "wagnur/Project-Kovak" };
         public bool ForGpu
         {
             get
             {
+                if (Repo != null && Delisted.Contains(Repo)) return false;
                 var n = (Name ?? "") + " " + (Repo ?? "");
                 return Gpu.Nvidia
                     ? !Gpu.IsAmdName(n) && (NvReports > 0 || AmdReports == 0)
