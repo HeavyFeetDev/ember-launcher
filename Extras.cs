@@ -30,16 +30,25 @@ namespace Ember
             finally { playClean = false; }
         }
 
-        /// larp skips its mods\ folders when LARP_NO_MODS=1 (one run only; nothing on disk changes).
+        /// larp skips its mods\ folders when LARP_NO_MODS=1 (one run only; nothing on disk changes). With the built-in
+        /// achievements on, that would stop them too: the build's own mods are set aside for the run instead.
         void ApplyCleanRun(System.Diagnostics.ProcessStartInfo psi)
         {
-            if (!playClean || cur?.Kind != "larp") return;
-            psi.Environment["LARP_NO_MODS"] = "1";
+            if (!playClean || !Achievements.Supports(cur)) return;
+            if (config.AchievementsOn && Achievements.Installed() != null) Achievements.PauseMods(cur);
+            else psi.Environment["LARP_NO_MODS"] = "1";
+        }
+
+        /// Puts back mods set aside for a run without mods (after the game, or at the next start).
+        void ResumeAllMods()
+        {
+            var dirs = config.Profiles.Where(Achievements.Supports).Select(Mods.DirFor).Append(Mods.GlobalLarpDir);
+            Achievements.ResumeMods(dirs);
         }
 
         void UpdatePlayCleanLink()
         {
-            bool show = cur != null && cur.Kind == "larp" && !Busy && !externalRunning && page != "Discover" && page != "Settings";
+            bool show = cur != null && Achievements.Supports(cur) && !Busy && !externalRunning && page != "Discover" && page != "Settings";
             PlayCleanLink.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (show)
             {

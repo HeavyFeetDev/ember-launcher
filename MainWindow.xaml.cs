@@ -123,7 +123,7 @@ namespace Ember
             GitHub.TestNoGitHub = Environment.GetCommandLineArgs().Contains("--no-github");
             InitializeComponent();
             var args = Environment.GetCommandLineArgs();
-            snapshot = args.Contains("--snapshot") || args.Contains("--install") || args.Contains("--uninstall") || args.Contains("--launch-plan") || args.Contains("--fire-bench");
+            snapshot = args.Contains("--snapshot") || args.Contains("--install") || args.Contains("--achievements-update") || args.Contains("--achievements-test") || args.Contains("--uninstall") || args.Contains("--launch-plan") || args.Contains("--fire-bench");
             if (snapshot)
             {
                 WindowStartupLocation = WindowStartupLocation.Manual;
@@ -188,6 +188,55 @@ namespace Ember
                 else if (!config.Welcomed) { config.Welcomed = true; SaveConfig(); }
             }
             if (!snapshot && a.Contains("--play")) _ = Dispatcher.BeginInvoke(new Action(() => HandleArgs(a, false)), DispatcherPriority.ApplicationIdle);
+
+            // Ember.exe --achievements-update: bring the built-in achievements up to date headlessly, log, quit.
+            if (a.Contains("--achievements-update"))
+            {
+                var logFile = IOPath.Combine(AppContext.BaseDirectory, "install.log");
+                try
+                {
+                    var r = await Achievements.EnsureLatest(new Progress<string>(t => File.AppendAllText(logFile, t + "\r\n")));
+                    File.AppendAllText(logFile, $"ACH OK {r ?? "nothing to do"} · installed {Achievements.Installed()?.tag} · pak {(Achievements.Pak != null ? "yes" : "no")}\r\n");
+                }
+                catch (Exception ex) { File.AppendAllText(logFile, "ACH FAIL " + ex.Message + "\r\n"); }
+                Close();
+                return;
+            }
+
+            // Ember.exe --achievements-test owner/repo: what Play does for that fork's newest version (link, clean run, off), logged.
+            var at = Array.IndexOf(a, "--achievements-test");
+            if (at >= 0 && at + 1 < a.Length)
+            {
+                var logFile = IOPath.Combine(AppContext.BaseDirectory, "install.log");
+                void L(string t) => File.AppendAllText(logFile, t + "\r\n");
+                // A folder instead of owner/repo: a stand-in larp build there (keeps tests out of real builds).
+                var prof = Directory.Exists(a[at + 1]) ? new Profile { Kind = "larp", RunnerDir = a[at + 1], Exe = IOPath.Combine(a[at + 1], "bin", "larp.exe") }
+                    : config.Profiles.Where(x => string.Equals(x.ForkId, a[at + 1], StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => x.Tag).FirstOrDefault();
+                if (prof == null) { L("ACHT no such profile"); Close(); return; }
+                var dir = Mods.DirFor(prof);
+                void Show(string when)
+                {
+                    L($"-- {when}: {dir}");
+                    if (!Directory.Exists(dir)) { L("   (no folder)"); return; }
+                    foreach (var e in new DirectoryInfo(dir).GetFileSystemInfos())
+                        L($"   {e.Name}{(e is DirectoryInfo d && d.Attributes.HasFlag(FileAttributes.ReparsePoint) ? "  [junction]" : "")}{(e is FileInfo f ? $"  {f.Length / 1048576.0:0.0} MB" : "")}");
+                    L($"   listed as user mods: {string.Join(", ", Mods.List(dir).Select(m => m.Name))}");
+                }
+                L($"ACHT supports={Achievements.Supports(prof)} kind={prof.Kind}");
+                Show("before");
+                L("prepare(on): " + (Achievements.Prepare(prof, true) ?? "ok"));
+                Show("after Play");
+                var paused = Achievements.PauseMods(prof);
+                L($"clean run paused: {string.Join(", ", paused.Select(IOPath.GetFileName))}");
+                Show("during Play without mods");
+                Achievements.ResumeMods(new[] { dir, Mods.GlobalLarpDir });
+                Show("after the game");
+                L("prepare(off): " + (Achievements.Prepare(prof, false) ?? "ok"));
+                Show("achievements off");
+                L("prepare(on) again: " + (Achievements.Prepare(prof, true) ?? "ok"));
+                Close();
+                return;
+            }
 
             // Ember.exe --install owner/repo [tag]: install headlessly (newest release without a tag) and quit.
             var ii = Array.IndexOf(a, "--install");
@@ -359,7 +408,8 @@ namespace Ember
             }
             StartDiscord();
             SetupTray();
-            if (!LarpRunning()) foreach (var r in Store.Installed().Where(r => r.Kind == "larp")) Catalog.ResumeLoaders(r.Dir);
+            if (!LarpRunning()) { foreach (var r in Store.Installed().Where(r => r.Kind == "larp")) Catalog.ResumeLoaders(r.Dir); ResumeAllMods(); }
+            _ = UpdateAchievements(false);
             RenderSelfUpdate();
             _ = CheckSelf(true);
             await LoadPortWatch();
@@ -1518,6 +1568,7 @@ namespace Ember
             Page.Children.Add(Card("Behaviour", null, behave));
 
             GpuCard();
+            AchievementsCard();
 
             // Discord
             var d = new StackPanel();
@@ -1573,6 +1624,66 @@ namespace Ember
             box.Children.Add(Row("In this PC", cards.Count > 0 ? string.Join("\n", cards) : "No graphics card found in the driver list.",
                 Pill(Gpu.Label + " BUILDS", Gpu.Nvidia ? "#76B900" : "#FF2E63")));
             Page.Children.Add(Card("Graphics card", "Builds you already installed stay and keep working when you switch.", box));
+        }
+
+        // ---------------- Achievements (Local Achievements by Kindeeer, built in) ----------------
+
+        /// Downloads or updates the built-in achievements when they are on (at every start, in the background;
+        /// manual: the Check for updates button, with a toast either way).
+        async Task UpdateAchievements(bool manual)
+        {
+            if (!config.AchievementsOn || snapshot || Achievements.Busy) return;
+            var progress = new Progress<string>(_ => { if (page == "Settings") RenderPage(); });
+            try
+            {
+                if (page == "Settings") RenderPage();
+                var done = await Achievements.EnsureLatest(progress);
+                if (done != null) { ToastMsg(done + " · F7 or the Xbox / PS button in game"); PlaySound("chime"); }
+                else if (manual) ToastMsg("Achievements are up to date");
+            }
+            catch (Exception ex) { if (manual || Achievements.Installed() == null) ToastMsg(ex.Message, false); }
+            finally { if (page == "Settings") RenderPage(); }
+        }
+
+        void AchievementsCard()
+        {
+            var box = new StackPanel();
+            try
+            {
+                var img = new Image
+                {
+                    Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/local-achievements-banner.png")),
+                    Stretch = Stretch.Uniform, MaxHeight = 260, Margin = new Thickness(0, 4, 0, 14),
+                };
+                box.Children.Add(new Border { CornerRadius = new CornerRadius(12), ClipToBounds = true, Child = img });
+            }
+            catch { }
+            var on = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = config.AchievementsOn };
+            on.Click += async (s, e) =>
+            {
+                config.AchievementsOn = on.IsChecked == true; SaveConfig();
+                ToastMsg(config.AchievementsOn ? "Achievements on: they start with every larp build" : "Achievements off: taken out of each build at its next Play");
+                RenderPage();
+                if (config.AchievementsOn) await UpdateAchievements(false);
+            };
+            box.Children.Add(Row("Achievements in every game",
+                "Unlock notices, the list on F7 or the Xbox / PS button, a 100% checklist and a map. On in every larp build, even with Play without mods. One progress for all builds, on this PC only.", on));
+            var have = Achievements.Installed();
+            string state = Achievements.Busy ? (Achievements.Status ?? "Checking…")
+                : have != null ? $"{have.Value.tag} installed · " + (Achievements.Pak != null ? "map photos included" : "map photos not downloaded yet (about 650 MB, in the background)") + " · checked at every start"
+                : config.AchievementsOn ? "Not downloaded yet: about 20 MB, then about 650 MB of map photos in the background" : "Off";
+            var acts = new StackPanel { Orientation = Orientation.Horizontal };
+            var check = Btn(Achievements.Busy ? "Downloading…" : have == null ? "Download now" : "Check for updates", async () => await UpdateAchievements(true), margin: new Thickness(0));
+            check.IsEnabled = config.AchievementsOn && !Achievements.Busy;
+            acts.Children.Add(check);
+            acts.Children.Add(Btn("Progress folder", () => { Directory.CreateDirectory(Achievements.SharedHome); OpenFolder(Achievements.SharedHome); }));
+            box.Children.Add(Row("Status", state, acts));
+            var credit = new StackPanel { Orientation = Orientation.Horizontal };
+            credit.Children.Add(Btn("Support the creator", () => OpenUrl(Achievements.Support), accent: true, margin: new Thickness(0)));
+            credit.Children.Add(Btn("Source on GitHub", () => OpenUrl(Achievements.Source)));
+            credit.Children.Add(Btn("Licence", () => { var f = Achievements.LicenseFile; if (f != null) OpenFolder(f); else OpenUrl(Achievements.LicenseUrl); }));
+            box.Children.Add(Row($"Made by {Achievements.Author}", "Built into Ember with his permission. GPL-3.0: its licence ships with it, source at github.com/Kindeeer/local-achievements. Enjoying it? Support him on Ko-fi.", credit));
+            Page.Children.Add(Card("Achievements", "Local Achievements by Kindeeer · ko-fi.com/kindeeer", box));
         }
 
         void SetGpuMode(string choice)
@@ -2429,9 +2540,13 @@ namespace Ember
                 }
                 else psi = Launch.ForCustom(cur);
 
+                var achNote = Achievements.Prepare(cur, config.AchievementsOn);
+                if (achNote != null) notes.Add(achNote);
                 ApplyCleanRun(psi);
                 if (playClean && cur.Kind == "larp") Catalog.PauseLoaders(cur.RunnerDir);
-                if (playClean && cur.Kind == "larp") notes.Add("This run starts without mods; your mods stay as they are.");
+                if (playClean && Achievements.Supports(cur)) notes.Add(config.AchievementsOn && Achievements.Installed() != null
+                    ? "This run starts without your mods (achievements stay on); your mods stay as they are."
+                    : "This run starts without mods; your mods stay as they are.");
                 proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
                 if (log != null)
                 {
@@ -2478,6 +2593,7 @@ namespace Ember
             else if (ran_ != null && code == 0 && config.LastCrash?.ProfileId == ran_.Id) config.LastCrash = null;
             stoppedByUser = false;
             foreach (var r in Store.Installed().Where(r => r.Kind == "larp")) Catalog.ResumeLoaders(r.Dir);
+            ResumeAllMods();
             SessionEnded(code);
             GameStateChanged();
             try { if (logWriter != null) lock (logWriter) { logWriter.WriteLine($"scarlet: exit {code} after {ran:hh\\:mm\\:ss}"); logWriter.Dispose(); } } catch { }

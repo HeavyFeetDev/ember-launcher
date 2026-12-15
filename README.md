@@ -74,6 +74,12 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - Your fork's saves at a glance, **Back up now**, and an automatic backup before every Play (newest 15 kept; your own backups are never removed).
 - Restore any backup, import a save zip or folder, or install a community **save pack** (chapter starts, story percentages). Every replace backs up your current saves first and is unpacked safely beside them before swapping.
 
+**Achievements, built in**
+- [Local Achievements](https://github.com/Kindeeer/local-achievements) by **Kindeeer** comes with Ember and is on by default: unlock notices with Xbox, PlayStation or Steam style sounds, the full list on **F7** (or the pad's Xbox / PS button), a 100% checklist and a map of Leonida.
+- On every build on larp's engine, also with *Play without mods*, with **one progress for all builds**. Kept on your PC only: no account, no network.
+- Ember downloads it from his releases (about 20 MB, then about 650 MB of map photos in the background), checks every file against its SHA-256, resumes broken downloads, and only fetches what changed in an update. Its `LICENSE` ships with it.
+- Turn it off in Settings > Achievements, where you can also [support Kindeeer on Ko-fi](https://ko-fi.com/kindeeer).
+
 **Mods from PortWatch**
 - The Mods tab browses [PortWatch's mod list](https://portwatch-vi.xyz/mods/) live (other launchers left out): banners, categories, stars and likes, the latest release, and **"Works on <this build>"** from players' reports. Filter, sort by trending, most liked, newest or works here, and search.
 - Mods made for larp's mods folder install in one click (checked against GitHub's SHA-256), with on/off, update and remove, and an **Update all** card. Others get **Get it**, or drop their `.zip` / `.dll` / `.asi` onto Ember to install them into the right folder.
@@ -186,6 +192,7 @@ Ember is free and open source, built and tested on a Radeon PC in spare time. If
 - Ember's theme music (Settings > Launcher music): an original track by **HeavyFeet**.
 - The **EMBER** wordmark is fixed artwork made with *Pricedown* by [Typodermic Fonts](https://typodermicfonts.com); the font itself is not included.
 - Fonts: [Bebas Neue](https://github.com/dharmatype/Bebas-Neue) (Dharma Type), [Montserrat](https://github.com/JulietaUla/Montserrat) and [Outfit](https://github.com/Outfitio/Outfit-Fonts), all under the SIL Open Font License (see `Fonts/`).
+- **Achievements**: [Local Achievements](https://github.com/Kindeeer/local-achievements) by **Kindeeer**, built into Ember with his permission. GPL-3.0-or-later: Ember downloads it from his GitHub releases together with its `LICENSE`, which is kept beside the DLL in every build it is placed in. The banner in Settings > Achievements is from his project. If you enjoy it, [support him on Ko-fi](https://ko-fi.com/kindeeer).
 - Live data: [PortWatch](https://portwatch-vi.xyz) community reports.
 - Community save packs: the `saves` folder of [isaac-btw/AmericasLauncher](https://github.com/isaac-btw/AmericasLauncher/tree/HEAD/saves).
 - Mods in the catalog belong to their authors; each entry links to its repository and license.

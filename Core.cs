@@ -60,7 +60,8 @@ namespace Ember
         public bool Welcomed { get; set; }                                   // the first-start welcome was shown                            // Xbox controller navigation
         public bool Music { get; set; } = false;                             // launcher music (built-in loop)
         public int MusicVolume { get; set; } = 40;
-        public string GpuMode { get; set; } = "auto";                         // auto | amd | nvidia: whose builds Discover shows and installs                           // percent                             // the build Play was last pressed for
+        public string GpuMode { get; set; } = "auto";
+        public bool AchievementsOn { get; set; } = true;                      // Local Achievements by Kindeeer, built in (Settings > Achievements)                         // auto | amd | nvidia: whose builds Discover shows and installs                           // percent                             // the build Play was last pressed for
 
         /// Builds in the order they were last started (the one just started first, even before its session is recorded).
         public List<Profile> RecentProfiles() => Profiles

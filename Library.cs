@@ -229,6 +229,7 @@ namespace Ember
             if (!Directory.Exists(dir)) return new List<ModFile>();
             return new DirectoryInfo(dir).GetFiles()
                 .Where(f => Regex.IsMatch(f.Name, @"\.(dll|asi)(\.disabled)?$", RegexOptions.IgnoreCase))
+                .Where(f => !f.Name.StartsWith(Achievements.DllName, StringComparison.OrdinalIgnoreCase))   // built in: Settings > Achievements
                 .Select(f => new ModFile
                 {
                     Path = f.FullName, Size = f.Length, Modified = f.LastWriteTime,
