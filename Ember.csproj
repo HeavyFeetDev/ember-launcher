@@ -15,6 +15,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="tests/**" />
     <Resource Include="ember.ico" />
     <Resource Include="Assets\local-achievements-banner.png" />
     <Resource Include="Assets\backdrop-smoke.png" />
