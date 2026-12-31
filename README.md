@@ -25,6 +25,10 @@ Ember is a desktop launcher for the community compatibility layers that run Xbox
 - **Graphics card setting** (Settings): Auto follows the card in your PC, checked at every start; AMD or NVIDIA keeps that vendor's builds whatever the card. NVIDIA mode has its own green look and a blue-green-red fire.
 - Every card is also the installer: open a fork, pick any release, install.
 
+**Servers — play together**
+- The public servers of [AmericasM](https://americasm.tech), a separate multiplayer program, with their players, tags and a search.
+- **Join** opens AmericasM on that server, if it's installed; it starts the game with its own build and settings. Ember contains and downloads nothing of it. The list is read from americasm.tech only when you open the page.
+
 **Install anything, side by side**
 - Releases are downloaded from GitHub and checked against GitHub's SHA-256 before anything is installed.
 - When a fork publishes separate packages per GPU (AMD / NVIDIA / Intel Arc / Linux), Ember only offers the one for your card.

@@ -308,6 +308,7 @@ namespace Ember
                 foreach (var rb in new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavStats, NavAchievements, NavGallery, NavLog })
                     if (string.Equals(PageName(rb), a[i + 1], StringComparison.OrdinalIgnoreCase)) rb.IsChecked = true;
             if (i >= 0 && i + 1 < a.Length && a[i + 1].Equals("Discover", StringComparison.OrdinalIgnoreCase)) ShowDiscover();
+            if (i >= 0 && i + 1 < a.Length && a[i + 1].Equals("Servers", StringComparison.OrdinalIgnoreCase)) ShowServers();
             if (i >= 0 && i + 1 < a.Length && a[i + 1].Equals("Settings", StringComparison.OrdinalIgnoreCase)) Settings_Click(null, null);
             var st = Array.IndexOf(a, "--settings-tab");
             if (st >= 0 && st + 1 < a.Length) { settingsTab = a[st + 1]; RenderPage(); }
@@ -317,6 +318,7 @@ namespace Ember
             if (j >= 0 && j + 1 < a.Length)
             {
                 await LoadPortWatch();
+                for (int k = 0; k < 200 && serversLoading; k++) await Task.Delay(100);
                 if (cur?.ForkId != null && cur.Kind != "custom" && !NoArt) { await ForkArt.Ensure(cur.ForkId); lastPalette = null; RenderHero(); }
                 var sc = Array.IndexOf(a, "--scroll");
                 if (sc >= 0 && sc + 1 < a.Length) { PageScroll.UpdateLayout(); PageScroll.ScrollToVerticalOffset(double.Parse(a[sc + 1])); PageScroll.UpdateLayout(); }
@@ -595,6 +597,11 @@ namespace Ember
             DiscoverItem.Background = disc ? new SolidColorBrush(Color.FromRgb(0x17, 0x17, 0x1F)) : Brushes.Transparent;
             DiscoverItem.BorderBrush = disc ? (Brush)FindResource("Stroke") : Brushes.Transparent;
             DiscoverBar.Visibility = disc ? Visibility.Visible : Visibility.Collapsed;
+            bool srv = page == "Servers";
+            ServersItem.Background = srv ? new SolidColorBrush(Color.FromRgb(0x17, 0x17, 0x1F)) : Brushes.Transparent;
+            ServersItem.BorderBrush = srv ? (Brush)FindResource("Stroke") : Brushes.Transparent;
+            ServersBar.Visibility = srv ? Visibility.Visible : Visibility.Collapsed;
+            if (servers != null) ServersSub.Text = $"AmericasM · {Count(servers.Sum(s => s.Players), "player")}";
             if (pw != null) { int nb = NewBuildCount(); DiscoverSub.Text = $"{pw.Builds.Count(b => b.ForGpu)} {Gpu.Label} builds · " + (nb > 0 ? $"{nb} new" : $"updated {Ago(pw.Updated)}"); }
             UpdateJumpList();
             ProfileCount.Text = config.Profiles.Count.ToString();
@@ -636,7 +643,7 @@ namespace Ember
 
         FrameworkElement SideItem(Profile p)
         {
-            bool sel = p == cur && page != "Discover" && page != "Settings";
+            bool sel = p == cur && !NoBuildPage;
             var accent = (Color)ColorConverter.ConvertFromString(p.Accent ?? "#FF2E63");
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -716,7 +723,7 @@ namespace Ember
         void Search_Changed(object s, TextChangedEventArgs e)
         {
             SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (page == "Graphics" || page == "Runner" || page == "Discover" || page == "Settings") RenderPage();
+            if (page == "Graphics" || page == "Runner" || page == "Discover" || page == "Servers" || page == "Settings") RenderPage();
         }
 
         void RenderHero()
@@ -725,8 +732,9 @@ namespace Ember
             Dispatcher.BeginInvoke(new Action(CascadeChips), DispatcherPriority.Loaded);
             ApplyPalette();
             UpdateHeroArt();
-            PlayArea.Visibility = page == "Discover" || page == "Settings" ? Visibility.Collapsed : Visibility.Visible;
+            PlayArea.Visibility = NoBuildPage ? Visibility.Collapsed : Visibility.Visible;
             if (page == "Discover") { RenderDiscoverHero(); return; }
+            if (page == "Servers") { RenderServersHero(); return; }
             if (page == "Settings")
             {
                 HeroTitle.Text = "Settings";
@@ -819,12 +827,13 @@ namespace Ember
             bool log = page == "Log";
             LogPage.Visibility = log ? Visibility.Visible : Visibility.Collapsed;
             PageScroll.Visibility = log ? Visibility.Collapsed : Visibility.Visible;
-            SearchWrap.Visibility = page == "Graphics" || page == "Runner" || page == "Discover" || page == "Mods" || page == "Settings" ? Visibility.Visible : Visibility.Hidden;
+            SearchWrap.Visibility = page == "Graphics" || page == "Runner" || page == "Discover" || page == "Servers" || page == "Mods" || page == "Settings" ? Visibility.Visible : Visibility.Hidden;
             DiscoverBarTop.Visibility = Visibility.Collapsed;
-            SearchHint.Text = page == "Discover" ? "Search builds  ·  Ctrl+K" : page == "Mods" ? "Search mods  ·  Ctrl+K" : "Search settings  ·  Ctrl+K";
-            NavPills.Visibility = page == "Discover" || page == "Settings" ? Visibility.Collapsed : Visibility.Visible;
+            SearchHint.Text = page == "Discover" ? "Search builds  ·  Ctrl+K" : page == "Servers" ? "Search servers  ·  Ctrl+K" : page == "Mods" ? "Search mods  ·  Ctrl+K" : "Search settings  ·  Ctrl+K";
+            NavPills.Visibility = NoBuildPage ? Visibility.Collapsed : Visibility.Visible;
             Dispatcher.BeginInvoke(new Action(() => MoveGlider(false)), DispatcherPriority.Loaded);
             if (page == "Discover") { RenderDiscover(); return; }
+            if (page == "Servers") { RenderServers(); return; }
             if (page == "Settings") { RenderSettings(); return; }
             if (cur == null) { Page.Children.Add(EmptyArt("Nothing here yet", $"Pick a build in the library, or find one on Discover: every {Gpu.Label} build PortWatch tracks, ready to install.", "Open Discover", () => Discover_Click(null, null))); return; }
             switch (page)
@@ -2333,9 +2342,12 @@ namespace Ember
             PageScroll.ScrollToTop();
         }
 
+        /// The pages that are not about the selected build.
+        bool NoBuildPage => page == "Discover" || page == "Servers" || page == "Settings";
+
         void LeaveDiscover()
         {
-            if (page != "Discover" && page != "Settings") return;
+            if (!NoBuildPage) return;
             var rb = new[] { NavBuilds, NavGraphics, NavRunner, NavSaves, NavMods, NavProfile, NavStats, NavAchievements, NavGallery, NavLog }.FirstOrDefault(r => r.IsChecked == true) ?? NavBuilds;
             page = PageName(rb);
         }
@@ -2700,8 +2712,11 @@ namespace Ember
             bool gameKind = cur != null && cur.Kind != "custom";
             bool blocked = cur == null || (gameKind && externalRunning);
             PlayBtn.IsEnabled = !blocked;
-            StatusText.Text = cur == null ? "NOTHING SELECTED" : gameKind && externalRunning ? "LARP ALREADY RUNNING" : "READY";
-            StatusDot.Fill = gameKind && externalRunning ? (Brush)FindResource("Accent") : (Brush)FindResource("Good");
+            if (!NoBuildPage)   // those pages say something of their own there
+            {
+                StatusText.Text = cur == null ? "NOTHING SELECTED" : gameKind && externalRunning ? "LARP ALREADY RUNNING" : "READY";
+                StatusDot.Fill = gameKind && externalRunning ? (Brush)FindResource("Accent") : (Brush)FindResource("Good");
+            }
             PlayHint.Text = cur == null ? "" : gameKind && externalRunning ? "Close the running game first" : cur.Kind == "custom" ? "" : "Official releases auto-update · custom builds stay yours";
         }
 
