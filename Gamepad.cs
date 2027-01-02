@@ -208,7 +208,7 @@ namespace Ember
             if (downloadsLayer?.Visibility == Visibility.Visible) { downloadsLayer.Visibility = Visibility.Collapsed; return; }
             if (Keyboard.FocusedElement is ComboBoxItem item && ItemsControl.ItemsControlFromItemContainer(item) is ComboBox owner) { owner.IsDropDownOpen = false; owner.Focus(); return; }
             if (Modal.Visibility == Visibility.Visible) { Modal.Visibility = Visibility.Collapsed; return; }
-            if (page == "Discover" || page == "Settings") { LeaveDiscover(); return; }
+            if (NoBuildPage) { LeaveDiscover(); return; }
             HideRing();
             PlayBtn.Focus();
         }

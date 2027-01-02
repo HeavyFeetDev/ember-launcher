@@ -83,6 +83,7 @@ namespace Ember
         {
             if (ArtPalette() is var art && art != null) return art.Value;
             if (page == "Discover") return Gpu.Nvidia ? ("#76B900", "#1FC9A8", "#0E1A0C", "#0A120E") : ("#FF5A36", "#FFC15C", "#1C100E", "#140C0E");
+            if (page == "Servers") return Palettes[3];
             if (page == "Settings") return Palettes[4];
             if (cur == null) return Gpu.Nvidia ? ("#76B900", "#1FC9A8", "#0E1A0C", "#0A120E") : Palettes[0];
             if (cur.Kind == "custom") return Palettes[2];

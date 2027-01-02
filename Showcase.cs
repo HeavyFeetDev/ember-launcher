@@ -235,7 +235,7 @@ namespace Ember
         {
             if (NoArt) { UpdateAmbientArt(null); return; }
             string path = null;
-            if (page != "Discover" && page != "Settings" && cur != null && cur.Kind != "custom" && cur.ForkId != null)
+            if (!NoBuildPage && cur != null && cur.Kind != "custom" && cur.ForkId != null)
             {
                 path = ForkArt.File(cur.ForkId);
                 if (path == null && !snapshot)
@@ -247,7 +247,7 @@ namespace Ember
                     }, TaskScheduler.FromCurrentSynchronizationContext());
                 }
             }
-            if (path == null && page != "Discover" && page != "Settings" && cur != null && cur.Kind != "custom") path = ForkArt.GameArt(config.GameDir);
+            if (path == null && !NoBuildPage && cur != null && cur.Kind != "custom") path = ForkArt.GameArt(config.GameDir);
             UpdateAmbientArt(path);
             if (path == shownArt) return;
             var show = artOnA ? HeroArtB : HeroArtA;
@@ -281,7 +281,7 @@ namespace Ember
         /// Header colours from the selected fork's picture, or null to keep its own palette.
         (string a, string b, string bg0, string bg1)? ArtPalette()
         {
-            if (page == "Discover" || page == "Settings" || cur == null || cur.Kind == "custom" || cur.ForkId == null) return null;
+            if (NoBuildPage || cur == null || cur.Kind == "custom" || cur.ForkId == null) return null;
             return ForkArt.Palette(ForkArt.File(cur.ForkId));
         }
 
@@ -754,6 +754,7 @@ namespace Ember
                 list.Add(($"Open {Name(pp)}", "Library", () => { LeaveDiscover(); Select(pp); }));
             }
             list.Add(($"Discover {Gpu.Label} builds", "Go to", () => ShowDiscover()));
+            list.Add(("Multiplayer servers", "Go to", () => ShowServers()));
             list.Add(("Settings", "Go to", () => Settings_Click(null, null)));
             if (cur != null)
             {

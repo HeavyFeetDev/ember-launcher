@@ -48,7 +48,7 @@ namespace Ember
 
         void UpdatePlayCleanLink()
         {
-            bool show = cur != null && Achievements.Supports(cur) && !Busy && !externalRunning && page != "Discover" && page != "Settings";
+            bool show = cur != null && Achievements.Supports(cur) && !Busy && !externalRunning && !NoBuildPage;
             PlayCleanLink.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (show)
             {
